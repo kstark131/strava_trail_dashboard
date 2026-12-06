@@ -26,7 +26,7 @@
 # (and listed on your profile page, connect.posit.cloud/<account>). Turning
 # public access off needs a paid plan.
 #
-# What is uploaded: app/app.R, route_suggest.R, exclusions.R, your saved
+# What is uploaded: app/app.R, route_suggest.R, exclusions.R, offline_export.R, your saved
 # exclusions.geojson, and app/data/app_data.rds, a trimmed copy of the data
 # (no run names or dates, run tracks cut around privacy_zones). Your Strava
 # secret, token, streams and GPX files stay on this machine.
@@ -75,7 +75,7 @@ dir.create("app/data", showWarnings = FALSE)
 saveRDS(D, "app/data/app_data.rds")
 message(sprintf("Wrote app/data/app_data.rds (%.1f MB)", file.size("app/data/app_data.rds") / 1e6))
 
-files <- c("app.R", "route_suggest.R", "exclusions.R", "data/app_data.rds")
+files <- c("app.R", "route_suggest.R", "exclusions.R", "offline_export.R", "data/app_data.rds")
 if (file.exists("app/exclusions.geojson")) files <- c(files, "exclusions.geojson")
 
 # --- upload --------------------------------------------------------------------

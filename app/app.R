@@ -21,6 +21,7 @@ library(dplyr)
 library(DT)
 source("route_suggest.R")
 source("exclusions.R")
+source("offline_export.R")
 
 sf_use_s2(FALSE)
 M_PER_MI <- 1609.344
@@ -113,34 +114,12 @@ pct <- function(f) {
 }
 cls  <- function(f) ifelse(f >= D$params$done_fraction, "done", ifelse(f > 0.005, "partial", "todo"))
 
-# Part of a projected LINESTRING between fractions `from` and `to` of its length.
-line_substring <- function(l, from, to) {
-  p <- unclass(l)[, 1:2, drop = FALSE]
-  s <- c(0, cumsum(sqrt(rowSums(diff(p)^2)))); s <- s / s[length(s)]
-  ends <- cbind(approx(s, p[, 1], c(from, to), ties = list("ordered", mean))$y,
-                approx(s, p[, 2], c(from, to), ties = list("ordered", mean))$y)
-  st_linestring(rbind(ends[1, ], p[s > from & s < to, , drop = FALSE], ends[2, ]))
-}
-
-# Run and unrun pieces of every trail at a threshold (lat/lon). Node i covers
-# the bin [(i-1)/n, i/n] of the line, so runs of covered nodes become
-# [from, to]. Segments that are all run or all unrun keep their geometry; only
-# mixed ones are cut. Cached per threshold, since the overview needs them all.
+# Run and unrun pieces of every trail at a threshold (coverage_pieces_at() in
+# offline_export.R), cached per threshold since the overview needs them all.
 piece_cache <- new.env()
 coverage_pieces <- function(thr) {
   key <- as.character(thr)
-  if (is.null(piece_cache[[key]])) {
-    nd  <- node_dist[order(node_dist$trail_id, node_dist$node_i), ]
-    cov <- nd$dist_m <= thr
-    brk <- c(TRUE, diff(nd$trail_id) != 0 | diff(cov) != 0)       # first node of each run
-    last <- c(which(brk)[-1] - 1L, nrow(nd))                        # last node of each run
-    iv <- data.frame(trail_id = nd$trail_id[brk], covered = cov[brk],
-                     from = (nd$node_i[brk] - 1) / nd$n_nodes[brk], to = nd$node_i[last] / nd$n_nodes[brk])
-    g <- st_geometry(trails_proj)[match(iv$trail_id, trails_proj$trail_id)]
-    geoms <- unclass(g)
-    for (i in which(iv$from > 0 | iv$to < 1)) geoms[[i]] <- line_substring(g[[i]], iv$from[i], iv$to[i])
-    piece_cache[[key]] <- st_transform(st_sf(iv, geometry = st_sfc(geoms, crs = st_crs(trails_proj))), 4326)
-  }
+  if (is.null(piece_cache[[key]])) piece_cache[[key]] <- coverage_pieces_at(node_dist, trails_proj, thr)
   piece_cache[[key]]
 }
 
@@ -165,6 +144,18 @@ ui <- page_sidebar(
     checkboxInput("svc", "Include service roads", value = FALSE),
     accordion(
       open = FALSE,
+      accordion_panel(
+        "Offline map for your phone",
+        p(class = "small mb-2",
+          "Download the trails you haven't run, as on the map, and open the file in Organic Maps",
+          "(free) to see them with no signal. Choose a park first for one line per trail."),
+        radioButtons("off_fmt", NULL,
+                     choices = c("KML: Organic Maps, Google Earth" = "kml",
+                                 "GPX: OsmAnd, CalTopo, Gaia GPS" = "gpx"), selected = "kml"),
+        checkboxInput("off_run", "Also include trails already run (green)", value = FALSE),
+        uiOutput("off_info"),
+        downloadButton("off_dl", "Download unrun trails", class = "btn-sm btn-primary")
+      ),
       accordion_panel(
         "Map options",
         radioButtons("view", "Trail colours",
@@ -698,7 +689,9 @@ server <- function(input, output, session) {
               lapply(seq_len(nrow(st)), function(i)
                 tags$li(sprintf("%s, %s mi%s", st$name[i], fmt1(st$len_m[i] / M_PER_MI),
                                 if (st$new_m[i] >= 50) sprintf(" (%s new)", fmt1(st$new_m[i] / M_PER_MI)) else "")))),
-      downloadButton("route_gpx", "GPX", class = "btn-sm")
+      div(class = "d-flex gap-2",
+          downloadButton("route_gpx", "GPX", class = "btn-sm"),
+          downloadButton("route_kml", "KML", class = "btn-sm"))
     )
   })
 
@@ -774,6 +767,30 @@ server <- function(input, output, session) {
                     "Edits on the hosted app last until it restarts. Download the file, put it in app/ and publish again to keep them.")
     )
   })
+
+  output$route_kml <- downloadHandler(
+    filename = function() sprintf("route_%s_%smi.kml", gsub("[^A-Za-z0-9]+", "_", input$park), fmt1(route_mi())),
+    content = function(f) {
+      r <- route(); req(!is.null(r$ll))
+      write_route_kml(r$ll, sprintf("Route: %s, %s mi", input$park, fmt1(r$length_m / M_PER_MI)), f)
+    }
+  )
+
+  # ---- offline map file (offline_export.R): what the map shows as not run
+  output$off_info <- renderUI({
+    l <- cov(); todo <- sum(l$length_m - l$done_m) / M_PER_MI
+    p(class = "small text-muted mb-2",
+      sprintf("%s: %s mi not run yet at %d m.", if (nzchar(input$park)) input$park else "All parks, one line per park",
+              fmt1(todo), as.integer(input$thr)))
+  })
+  output$off_dl <- downloadHandler(
+    filename = function() offline_names(input$park, input$off_fmt)$file,
+    content = function(f) {
+      pieces <- coverage_pieces(input$thr) %>% filter(trail_id %in% scope()$trail_id)
+      export_offline(f, input$off_fmt, pieces, trails_ll, st_crs(trails_proj), park = input$park,
+                     thr = input$thr, include_run = isTRUE(input$off_run))
+    }
+  )
 
   output$route_gpx <- downloadHandler(
     filename = function() sprintf("route_%s_%smi.gpx", gsub("[^A-Za-z0-9]+", "_", input$park), fmt1(route_mi())),

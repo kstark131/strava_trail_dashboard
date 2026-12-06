@@ -14,6 +14,8 @@ app/app.R                         the Shiny dashboard
 app/route_suggest.R               route suggestions (sourced by app.R)
 app/exclusions.R                  exclusion rules and your saved edits (sourced by app.R)
 app/exclusions.geojson            trails and areas you excluded by hand (created when you first save)
+app/offline_export.R              KML / GPX files of unrun trails for an offline phone map (sourced by app.R)
+export_offline.R                  writes those files for every park to exports/
 deploy_connect_cloud.R            publishes the app to Posit Connect Cloud behind a login
 run_all.R                         runs the pipeline (skipping unchanged steps) and starts the app
 docs/HOSTING.md                   options and a roadmap for putting the app online
@@ -112,6 +114,9 @@ script to prepare the data, and include `data/app_data.rds` and
 
 ## Using it on your phone
 
+The hosted app needs signal. For parks without it, take the unrun trails with
+you as a file: see [Offline on your phone](#offline-on-your-phone-organic-maps).
+
 **The address.** Use the app's share link, not the `connect.posit.cloud/...`
 page that opens after publishing (that is the management page, which asks you
 to sign in to Posit). The share link is
@@ -146,6 +151,55 @@ sleeps when nobody is using it, so the first load can take several seconds.
   to stop, since tracking uses battery. With "Suggest a route" on, the first
   fix also moves the route start to where you are. Location needs HTTPS, which
   the Connect Cloud link has; it won't work over plain http on your Wi-Fi.
+
+## Offline on your phone (Organic Maps)
+
+The hosted app needs signal; most parks don't have it. So export the trails you
+haven't run as a file and open it in a map app that works offline. Google Maps
+can't do this (My Maps layers aren't available offline) and Apple Maps can't
+import files, so the recommended app is **Organic Maps**: free on iPhone and
+Android, no account, no ads, maps stored on the phone, and it opens KML files
+straight from Downloads, Mail or AirDrop.
+
+**Once:** install Organic Maps, open it while you have signal, zoom to the East
+Bay and tap Download when it offers the map for that region (or find it under
+Settings/Menu > Download maps). Maps are stored by region and work fully offline.
+
+**Before a run, with signal:**
+
+1. In the app, choose the park, open **Offline map for your phone** and tap
+   **Download unrun trails** (KML). It contains exactly what the map shows as
+   not run: same match distance, service-road setting and exclusions; partly run
+   trails contribute only their unrun parts.
+2. Open the file and pick Organic Maps (iPhone: Files > Downloads, tap the file,
+   Share > Organic Maps; Android: tap the download, open with Organic Maps).
+3. It appears as a list named "*Park*: not run yet (*date*)" with one red line
+   per trail, named with the distance left, e.g. "Wildcat Gorge Trail, 0.8 mi to run".
+
+**In the park:** no signal needed. Tap the location arrow for the blue dot;
+tap a red line for its name. The base map is OpenStreetMap, which shows the
+park's trails, so you can see how to link the red ones up.
+
+**After new runs,** export again and delete the old list in Organic Maps
+(Bookmarks and Tracks > the list > Delete), or each import adds another list.
+
+Options in the panel:
+
+- *GPX* instead of KML, for OsmAnd, CalTopo, Gaia GPS or a watch. Colours are
+  kept for Organic Maps and OsmAnd; other apps use their own.
+- *Also include trails already run*: adds them as thinner green lines.
+- With "All parks" chosen you get one line per park instead of per trail.
+- A suggested route (Route suggestion panel) downloads as GPX or KML; the KML
+  shows in Organic Maps next to the unrun trails, in purple with a start point.
+
+On a computer, `source("export_offline.R")` writes one KML per park, plus one for
+all parks, to `exports/` using the defaults in `00_config.R`
+(`default_match_m`, service roads off, `exclude_rules_default` and your saved
+exclusions). AirDrop or email the ones you want to your phone.
+
+Other apps that read these files and work offline, if you outgrow Organic Maps:
+OsmAnd (free version limits map downloads), CalTopo (offline topo maps need the
+Mobile plan, about $20 a year) and Gaia GPS (offline maps need a subscription).
 
 ## Route suggestions
 
