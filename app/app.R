@@ -22,6 +22,7 @@ library(DT)
 source("route_suggest.R")
 source("exclusions.R")
 source("offline_export.R")
+source("minor.R")
 
 sf_use_s2(FALSE)
 M_PER_MI <- 1609.344
@@ -43,7 +44,10 @@ park_choices <- c("All parks" = "", sort(unique(trails_ll$park)))
 RP <- modifyList(list(route_snap_m = 15, route_default_mi = 5, route_max_mi = 20,
                       exclude_rules_default = c("closed_land", "closed", "proposed"),
                       rule_closed_pattern = "closed|no public|not open|golf|private road",
-                      rule_proposed_pattern = "proposed|future trail", rule_road_types = "Paved Road"),
+                      rule_proposed_pattern = "proposed|future trail", rule_road_types = "Paved Road",
+                      minor_rules_default = c("parking", "short", "spur"), minor_count_default = FALSE,
+                      minor_short_m = 60, minor_spur_m = 150,
+                      minor_name_pattern = "parking|staging|entrance|\\blot\\b"),
                  as.list(D$params))
 trail_source <- if (is.null(D$trail_source)) "file" else D$trail_source
 
@@ -52,11 +56,14 @@ HITS <- rule_hits(trails_proj, RP, OUTSIDE)
 rule_mi <- vapply(HITS, function(h) sum(trails_proj$length_m[h & !trails_proj$is_service]) / M_PER_MI, 0)
 rule_choices <- setNames(names(RULE_LABELS), sprintf("%s (%s mi)", RULE_LABELS, formatC(rule_mi, format = "f", digits = 1)))
 rule_choices <- rule_choices[rule_mi > 0 | names(rule_choices) %in% RP$exclude_rules_default]
+# dead ends of every segment, for the minor "spur" rule (minor.R)
+DEAD <- segment_dead_ends(trails_proj, RP$route_snap_m)
+minor_choices <- setNames(MINOR_RULES, minor_rule_labels(RP))
 # The deployed bundle is marked hosted. Files the app writes there vanish on
 # restart, so exclusion edits are downloaded instead of saved.
 HOSTED <- isTRUE(D$hosted)
 
-COL <- list(done = "#1c8a5a", partial = "#d9930f", todo = "#c4463b", run = "#3a5fcd", ink = "#1f2a26",
+COL <- list(done = "#1c8a5a", partial = "#d9930f", todo = "#c4463b", minor = OFFLINE_COL$minor, run = "#3a5fcd", ink = "#1f2a26",
             trail = "#8a4b14", service = "#6b6b6b", route = "#6a2c91", excluded = "#8f8f8f", draft = "#d1006f")
 
 # A few rules on top of the bslib theme: a warm off-white page, softer cards,
@@ -122,6 +129,12 @@ coverage_pieces <- function(thr) {
   if (is.null(piece_cache[[key]])) piece_cache[[key]] <- coverage_pieces_at(node_dist, trails_proj, thr)
   piece_cache[[key]]
 }
+# the same pieces in metres (same rows and pid), for finding minor sections
+pieces_proj <- function(thr) {
+  key <- paste0("m", thr)
+  if (is.null(piece_cache[[key]])) piece_cache[[key]] <- coverage_pieces_at(node_dist, trails_proj, thr, ll = FALSE)
+  piece_cache[[key]]
+}
 
 # ------------------------------------------------------------------------------
 # UI
@@ -152,6 +165,7 @@ ui <- page_sidebar(
         radioButtons("off_fmt", NULL,
                      choices = c("KML: Organic Maps, Google Earth" = "kml",
                                  "GPX: OsmAnd, CalTopo, Gaia GPS" = "gpx"), selected = "kml"),
+        checkboxInput("off_minor", "Include minor sections (thinner, amber)", value = TRUE),
         checkboxInput("off_run", "Also include trails already run (green)", value = FALSE),
         uiOutput("off_info"),
         downloadButton("off_dl", "Download unrun trails", class = "btn-sm btn-primary")
@@ -164,6 +178,16 @@ ui <- page_sidebar(
                                  "Plain trails (no run data)" = "plain"),
                      selected = "completion"),
         checkboxInput("showruns", "Show my run tracks", value = FALSE)
+      ),
+      accordion_panel(
+        "Minor sections",
+        p(class = "small mb-2", "Unrun bits that aren't worth a trip are drawn amber instead of red."),
+        checkboxGroupInput("minor_rules", NULL, choices = minor_choices,
+                           selected = intersect(RP$minor_rules_default, minor_choices)),
+        checkboxInput("minor_count", "Count minor sections in the totals", value = isTRUE(RP$minor_count_default)),
+        uiOutput("minor_info"),
+        p(class = "small text-muted mb-0",
+          "To mark a trail minor (or never minor) yourself, use Exclusions > Review and edit on the map.")
       ),
       accordion_panel(
         "Route suggestion",
@@ -187,7 +211,8 @@ ui <- page_sidebar(
           "input.edit",
           radioButtons("edit_tool", NULL,
                        choices = c("Tap a trail to exclude or restore it" = "segment",
-                                   "Tap points to outline an area to exclude" = "area")),
+                                   "Tap points to outline an area to exclude" = "area",
+                                   "Tap a trail to mark it minor, or never minor" = "minor")),
           selectInput("edit_reason", "Reason for new exclusions", choices = EXCL_REASONS),
           conditionalPanel(
             "input.edit_tool == 'area'",
@@ -297,6 +322,17 @@ server <- function(input, output, session) {
     t
   })
   scope <- reactive(filter(in_view(), !trail_id %in% excl()$trail_id))
+  # minor sections are found across all parks, so they don't change with the park picker (minor.R)
+  scope_ids_all <- reactive({
+    t <- trails_ll$trail_id[!trails_ll$trail_id %in% excl()$trail_id]
+    if (!isTRUE(input$svc)) t <- intersect(t, trails_ll$trail_id[!trails_ll$is_service])
+    t
+  })
+  minor <- reactive({
+    req(!is.null(input$thr))
+    find_minor(pieces_proj(input$thr), trails_proj, DEAD, scope_ids_all(), input$minor_rules, RP, manual(),
+               RP$route_snap_m)
+  })
   excluded_view <- reactive(in_view() %>% inner_join(excl(), by = "trail_id"))
 
   # coverage fraction per trail segment at the current threshold
@@ -307,7 +343,12 @@ server <- function(input, output, session) {
       group_by(trail_id) %>%
       summarise(frac = mean(dist_m <= input$thr), .groups = "drop") %>%
       right_join(st_drop_geometry(scope()), by = "trail_id") %>%
-      mutate(frac = coalesce(frac, 0), done_m = frac * length_m)
+      mutate(frac = coalesce(frac, 0), done_m = frac * length_m) %>%
+      # minor sections are unrun, so leaving them out of the totals only shortens the length
+      left_join(minor() %>% group_by(trail_id) %>% summarise(minor_m = sum(len_m), .groups = "drop"), by = "trail_id") %>%
+      mutate(minor_m = coalesce(minor_m, 0), length_all_m = length_m,
+             length_m = if (isTRUE(input$minor_count)) length_m else pmax(length_m - minor_m, done_m),
+             frac = ifelse(length_m > 0, done_m / length_m, 1))
   })
 
   # one row per named trail within a park
@@ -317,6 +358,7 @@ server <- function(input, output, session) {
       summarise(length_m = sum(length_m), done_m = sum(done_m), segments = n(),
                 types = paste(sort(unique(type)), collapse = ", "),
                 ids = list(trail_id), .groups = "drop") %>%
+      filter(length_m >= 1) %>%                          # trails that are all minor drop out
       mutate(frac = done_m / length_m)
   })
 
@@ -343,7 +385,11 @@ server <- function(input, output, session) {
   output$s_done  <- renderText(paste(fmt1(sum(cov()$done_m) / M_PER_MI), "mi"))
   output$s_pct   <- renderText({ l <- sum(cov()$length_m); if (l > 0) pct(sum(cov()$done_m) / l) else "0%" })
   output$s_pct_l <- renderText({
-    g <- groups(); sprintf("%s of %s trails at %d%% or more", fmt0(sum(g$frac >= D$params$done_fraction)), fmt0(nrow(g)), round(100 * D$params$done_fraction))
+    g <- groups(); c_df <- cov()
+    txt <- sprintf("%s of %s trails at %d%% or more", fmt0(sum(g$frac >= D$params$done_fraction)), fmt0(nrow(g)), round(100 * D$params$done_fraction))
+    if (!isTRUE(input$minor_count) && sum(c_df$minor_m) > 0)
+      txt <- sprintf("%s; %s counting minor sections", txt, pct(sum(c_df$done_m) / sum(c_df$length_all_m)))
+    txt
   })
   output$s_run <- renderText({
     if (nzchar(input$park)) {
@@ -446,15 +492,17 @@ server <- function(input, output, session) {
                 labels = c("Trail completed", "Trail partly run", "Trail not run", "Excluded", "My run tracks"))
     } else {
       addLegend(m, position = "bottomright", layerId = "legend", opacity = 0.9,
-                colors = c(COL$done, COL$todo, COL$excluded, COL$run), labels = c("Run", "Not run yet", "Excluded", "My run tracks"))
+                colors = c(COL$done, COL$todo, COL$minor, COL$excluded, COL$run),
+                labels = c("Run", "Not run yet", "Minor section", "Excluded", "My run tracks"))
     }
   }
 
   # draw_trails() works on both a fresh leaflet() object (initial render) and a
   # leafletProxy (updates), so the drawing code lives in one place.
   # In edit mode (park view only) every piece gets a layerId, so a tap on the
-  # map reports which segment it was: "seg_<trail_id>_<n>" or "ex_<trail_id>".
-  draw_trails <- function(m, c_df, park, thr, mode, ex = NULL, edit = FALSE) {
+  # map reports which segment it was: "seg_<trail_id>_<pid>" or "ex_<trail_id>".
+  # `mn`: minor pieces (minor.R), drawn amber in the completion view.
+  draw_trails <- function(m, c_df, park, thr, mode, ex = NULL, edit = FALSE, mn = NULL) {
     park_view <- nzchar(park)
     edit <- edit && park_view
     if (edit) mode <- "completion"
@@ -477,32 +525,38 @@ server <- function(input, output, session) {
     } else if (mode == "completion") {
       # where you have run (muted) and, on top, where you have not (highlighted);
       # no partly-run class: each trail is cut where your coverage stops
-      pieces <- coverage_pieces(thr) %>% filter(trail_id %in% c_df$trail_id)
+      if (is.null(mn)) mn <- data.frame(pid = integer(), reason = character())
+      pieces <- coverage_pieces(thr) %>% filter(trail_id %in% c_df$trail_id) %>%
+        mutate(minor = mn$reason[match(pid, mn$pid)],
+               cls = ifelse(covered, "done", ifelse(is.na(minor), "todo", "minor")))
       if (park_view) {
-        g <- c_df %>% group_by(park, name) %>% summarise(gfrac = sum(done_m) / sum(length_m), glen = sum(length_m), .groups = "drop")
+        g <- c_df %>% group_by(park, name) %>% summarise(gfrac = if (sum(length_m) > 0) sum(done_m) / sum(length_m) else 1, glen = sum(length_m), .groups = "drop")
         info <- st_drop_geometry(trails_ll) %>% select(trail_id, name, park) %>% inner_join(g, by = c("name", "park"))
         pieces <- pieces %>% left_join(info, by = "trail_id") %>%
-          mutate(label = sprintf("%s: %s of %s mi run", name, pct(gfrac), fmt1(glen / M_PER_MI)))
+          mutate(label = ifelse(cls == "minor", sprintf("%s: minor section (%s)", name, minor),
+                                sprintf("%s: %s of %s mi run", name, pct(ifelse(glen > 0, gfrac, 1)), fmt1(glen / M_PER_MI))))
         opts <- pathOptions(pane = "trails")
       } else {
         # overview: one multi-line per class keeps the browser fast with every park on screen
-        pieces <- pieces %>% group_by(covered) %>% summarise(do_union = FALSE, .groups = "drop")
+        pieces <- pieces %>% group_by(cls) %>% summarise(do_union = FALSE, .groups = "drop")
         opts <- pathOptions(pane = "trails", interactive = FALSE)
       }
-      if (edit) pieces <- mutate(pieces, label = paste0(label, ". Tap to exclude"),
-                                 lid = paste0("seg_", trail_id, "_", seq_len(n())))
-      done <- filter(pieces, covered); todo <- filter(pieces, !covered)
+      if (edit) pieces <- mutate(pieces, label = paste0(label, ". Tap to change"), lid = paste0("seg_", trail_id, "_", pid))
+      done <- filter(pieces, cls == "done"); todo <- filter(pieces, cls == "todo"); mnr <- filter(pieces, cls == "minor")
       lab <- if (park_view) ~label else NULL
       if (nrow(done)) m <- addPolylines(m, data = done, color = COL$done, weight = if (edit) 6 else if (park_view) 3 else 2,
                                         opacity = 0.7, label = lab, popup = pop, layerId = if (edit) done$lid else NULL,
                                         smoothFactor = 0.5, group = "Trails", options = opts)
+      if (nrow(mnr)) m <- addPolylines(m, data = mnr, color = COL$minor, weight = if (edit) 6 else if (park_view) 3 else 2,
+                                       opacity = 0.9, label = lab, popup = pop, layerId = if (edit) mnr$lid else NULL,
+                                       smoothFactor = 0.5, group = "Trails", options = opts)
       if (nrow(todo)) m <- addPolylines(m, data = todo, color = COL$todo, weight = if (edit) 6 else if (park_view) 4 else 2.5,
                                         opacity = 0.95, label = lab, popup = pop, layerId = if (edit) todo$lid else NULL,
                                         smoothFactor = 0.5, group = "Trails", options = opts)
     } else {
       # by trail: whole segments coloured by their named trail's share run
       # (completed / partly run / not run). Park view keeps hover labels.
-      g <- c_df %>% group_by(park, name) %>% summarise(gfrac = sum(done_m) / sum(length_m), glen = sum(length_m), .groups = "drop")
+      g <- c_df %>% group_by(park, name) %>% summarise(gfrac = if (sum(length_m) > 0) sum(done_m) / sum(length_m) else 1, glen = sum(length_m), .groups = "drop")
       t <- trails_ll %>% filter(trail_id %in% c_df$trail_id) %>% inner_join(g, by = c("park", "name")) %>%
         mutate(class = cls(gfrac), label = sprintf("%s: %s of %s mi run", name, pct(gfrac), fmt1(glen / M_PER_MI)))
       colours <- c(done = COL$done, partial = COL$partial, todo = COL$todo)
@@ -584,14 +638,14 @@ server <- function(input, output, session) {
     if (!isolate(input$showruns)) m <- hideGroup(m, "runs")
 
     draw_trails(m, isolate(cov()), isolate(input$park), isolate(input$thr), isolate(input$view),
-                isolate(excluded_view()), isolate(isTRUE(input$edit)))
+                isolate(excluded_view()), isolate(isTRUE(input$edit)), isolate(minor()))
   })
 
   # redraw trails and boundary when scope, threshold or colour mode changes
-  observeEvent(list(input$park, input$thr, input$svc, input$view, excl(), input$edit), {
+  observeEvent(list(input$park, input$thr, input$svc, input$view, excl(), input$edit, minor(), input$minor_count), {
     proxy <- leafletProxy("map") %>% clearGroup("Trails") %>% clearGroup("Excluded") %>%
       clearGroup("Park boundaries") %>% clearGroup("highlight")
-    draw_trails(proxy, cov(), input$park, input$thr, input$view, excluded_view(), isTRUE(input$edit))
+    draw_trails(proxy, cov(), input$park, input$thr, input$view, excluded_view(), isTRUE(input$edit), minor())
   }, ignoreInit = TRUE)
 
   # zoom only when the park changes (not on every slider move); on a phone,
@@ -652,7 +706,9 @@ server <- function(input, output, session) {
     req(isTRUE(input$route), nzchar(input$park))
     G <- build_route_graph(input$park, trails_proj, node_dist, RP$route_snap_m)
     if (is.null(G)) return(NULL)
-    unrun <- vertex_unrun(G, node_dist, scope()$trail_id, input$thr)
+    # minor sections are not worth a detour, so the route treats them as run
+    unrun <- vertex_unrun(G, node_dist, scope()$trail_id, input$thr,
+                          skip = minor_nodes(minor(), pieces_proj(input$thr), node_dist))
     blocked <- excl()$trail_id[excl()$blocking]                 # closed or private: never walk these
     start <- start_vertex(G, route_start(), run_starts(), blocked)
     r <- suggest_route(G, unrun, start, route_mi() * M_PER_MI, isTRUE(input$route_loop), blocked)
@@ -703,10 +759,16 @@ server <- function(input, output, session) {
 
   observeEvent(input$map_shape_click, {
     id <- input$map_shape_click$id
-    if (!isTRUE(input$edit) || input$edit_tool != "segment" || is.null(id) || !grepl("^(seg|ex)_", id)) return()
+    if (!isTRUE(input$edit) || !input$edit_tool %in% c("segment", "minor") || is.null(id) || !grepl("^(seg|ex)_", id)) return()
     tid <- as.integer(sub("^[a-z]+_([0-9]+).*$", "\\1", id))
     seg <- trails_ll[trails_ll$trail_id == tid, ]
-    set_manual(toggle_segment(manual(), seg, tid %in% excl()$trail_id, input$edit_reason))
+    if (input$edit_tool == "minor") {
+      if (!grepl("^seg_", id)) return()                      # excluded trails are out of the totals anyway
+      pid <- as.integer(sub("^seg_[0-9]+_([0-9]+)$", "\\1", id))
+      set_manual(toggle_minor(manual(), seg, pid %in% minor()$pid))
+    } else {
+      set_manual(toggle_segment(manual(), seg, tid %in% excl()$trail_id, input$edit_reason))
+    }
   })
 
   area_pts <- reactiveVal(matrix(numeric(0), ncol = 2))
@@ -778,17 +840,25 @@ server <- function(input, output, session) {
 
   # ---- offline map file (offline_export.R): what the map shows as not run
   output$off_info <- renderUI({
-    l <- cov(); todo <- sum(l$length_m - l$done_m) / M_PER_MI
+    l <- cov(); mnr <- sum(l$minor_m); todo <- sum(l$length_all_m - l$done_m) - mnr
     p(class = "small text-muted mb-2",
-      sprintf("%s: %s mi not run yet at %d m.", if (nzchar(input$park)) input$park else "All parks, one line per park",
-              fmt1(todo), as.integer(input$thr)))
+      sprintf("%s: %s mi not run yet at %d m%s.", if (nzchar(input$park)) input$park else "All parks, one line per park",
+              fmt1(todo / M_PER_MI), as.integer(input$thr),
+              if (mnr > 0) sprintf(", plus %s mi minor", fmt1(mnr / M_PER_MI)) else ""))
+  })
+  output$minor_info <- renderUI({
+    l <- cov(); mnr <- sum(l$minor_m); unrun <- sum(l$length_all_m - l$done_m)
+    p(class = "small mb-2", sprintf("%s: %s of %s mi not run is minor.", if (nzchar(input$park)) input$park else "All parks",
+                                    fmt1(mnr / M_PER_MI), fmt1(unrun / M_PER_MI)))
   })
   output$off_dl <- downloadHandler(
     filename = function() offline_names(input$park, input$off_fmt)$file,
     content = function(f) {
-      pieces <- coverage_pieces(input$thr) %>% filter(trail_id %in% scope()$trail_id)
+      mn <- minor()
+      pieces <- coverage_pieces(input$thr) %>% filter(trail_id %in% scope()$trail_id) %>%
+        mutate(minor = mn$reason[match(pid, mn$pid)])
       export_offline(f, input$off_fmt, pieces, trails_ll, st_crs(trails_proj), park = input$park,
-                     thr = input$thr, include_run = isTRUE(input$off_run))
+                     thr = input$thr, include_run = isTRUE(input$off_run), include_minor = isTRUE(input$off_minor))
     }
   )
 

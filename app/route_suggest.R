@@ -78,13 +78,14 @@ build_route_graph <- function(park, trails_proj, node_dist, snap_m = 15) {
 }
 
 # share of each vertex that is unrun (1) or run / out of scope (0). Segment
-# ends take the value of their neighbouring node.
-vertex_unrun <- function(G, node_dist, scope_ids, thr) {
+# ends take the value of their neighbouring node. `skip`: "trail_id node_i"
+# keys to treat as run (minor sections, see minor.R).
+vertex_unrun <- function(G, node_dist, scope_ids, thr, skip = character(0)) {
   vt <- G$verts
   nd <- node_dist[node_dist$trail_id %in% unique(vt$trail_id), ]
   key_v <- paste(vt$trail_id, pmin(pmax(vt$node_i, 1L), nd$n_nodes[match(vt$trail_id, nd$trail_id)]))
   d <- nd$dist_m[match(key_v, paste(nd$trail_id, nd$node_i))]
-  as.numeric(!is.na(d) & d > thr & vt$trail_id %in% scope_ids)
+  as.numeric(!is.na(d) & d > thr & vt$trail_id %in% scope_ids & !key_v %in% skip)
 }
 
 # vertex to start from: nearest to (x, y) if given, else to the most common

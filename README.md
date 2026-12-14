@@ -15,6 +15,7 @@ app/route_suggest.R               route suggestions (sourced by app.R)
 app/exclusions.R                  exclusion rules and your saved edits (sourced by app.R)
 app/exclusions.geojson            trails and areas you excluded by hand (created when you first save)
 app/offline_export.R              KML / GPX files of unrun trails for an offline phone map (sourced by app.R)
+app/minor.R                       finds minor unrun sections: parking bits, short leftovers, short spurs
 export_offline.R                  writes those files for every park to exports/
 deploy_connect_cloud.R            publishes the app to Posit Connect Cloud behind a login
 run_all.R                         runs the pipeline (skipping unchanged steps) and starts the app
@@ -73,6 +74,37 @@ GlobalID), so edits survive a fresh download of the trail layer. Commit the
 file to keep it. Route suggestions never use trails excluded by hand, on closed
 land, or marked closed or proposed; paved roads and trails outside parks stay
 usable as connectors.
+
+## Minor sections
+
+Not every unrun bit is worth a trip: the last 20 m of a trail where you turned
+round, a connector at a junction, a parking-lot loop. These are drawn **amber**
+instead of red, and by default they leave the totals, so the percentages track
+the parts of each park worth exploring. Open "Minor sections" in the sidebar to
+switch each rule:
+
+| rule | what counts as minor | setting in `00_config.R` |
+| --- | --- | --- |
+| Parking lots, staging areas, entrances | trail name matches the pattern | `minor_name_pattern` |
+| Short leftovers | the unrun stretch is under 60 m | `minor_short_m` |
+| Short dead-end spurs | the stretch is under 150 m and ends at a dead end | `minor_spur_m` |
+
+A *stretch* is a chain of unrun pieces joined end to end across junctions, so a
+tiny piece that leads into a long unrun trail stays red. A dead end is a segment
+end with no other trail or road within 15 m; longer dead ends stay red, since
+those are often the less-travelled parts. On the EBRPD layer the parking rule
+covers about 30 miles; the other two depend on where you have run.
+
+- "Count minor sections in the totals" puts them back in the percentages. With
+  it off, the Completed box also shows the figure counting them.
+- Route suggestions treat minor sections as run, so they don't detour for them.
+- To overrule the rules, tick "Review and edit on the map" (Exclusions), choose
+  "Tap a trail to mark it minor, or never minor", and tap: a red trail becomes
+  minor, an amber one never minor; tapping again undoes it. These are saved in
+  `app/exclusions.geojson` with your other edits.
+- The offline export draws them as thinner amber lines named with the reason,
+  e.g. "South Park Drive, 0.1 mi minor (short leftover)". Untick "Include minor
+  sections" to leave them out, or hide individual lines in Organic Maps.
 
 ## Online with Posit Connect Cloud
 
@@ -187,6 +219,8 @@ Options in the panel:
 
 - *GPX* instead of KML, for OsmAnd, CalTopo, Gaia GPS or a watch. Colours are
   kept for Organic Maps and OsmAnd; other apps use their own.
+- *Include minor sections*: on by default, as thinner amber lines (see
+  [Minor sections](#minor-sections)); untick to leave them out.
 - *Also include trails already run*: adds them as thinner green lines.
 - With "All parks" chosen you get one line per park instead of per trail.
 - A suggested route (Route suggestion panel) downloads as GPX or KML; the KML
@@ -194,8 +228,8 @@ Options in the panel:
 
 On a computer, `source("export_offline.R")` writes one KML per park, plus one for
 all parks, to `exports/` using the defaults in `00_config.R`
-(`default_match_m`, service roads off, `exclude_rules_default` and your saved
-exclusions). AirDrop or email the ones you want to your phone.
+(`default_match_m`, service roads off, `exclude_rules_default`,
+`minor_rules_default` and your saved exclusions). AirDrop or email the ones you want to your phone.
 
 Other apps that read these files and work offline, if you outgrow Organic Maps:
 OsmAnd (free version limits map downloads), CalTopo (offline topo maps need the

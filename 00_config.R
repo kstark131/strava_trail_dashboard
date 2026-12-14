@@ -115,6 +115,19 @@ rule_closed_pattern   <- "closed|no public|not open|golf|private road"
 rule_proposed_pattern <- "proposed|future trail"
 rule_road_types       <- c("Paved Road")
 
+# --- MINOR SECTIONS (app and export) -----------------------------------------------
+# Unrun bits that aren't worth a trip are drawn amber instead of red and, unless
+# you tick "Count minor sections in the totals", leave the percentages. Rules
+# ("parking", "short", "spur") are switches in the app; these are on at start.
+#   parking: trail name matches minor_name_pattern
+#   short:   the unrun stretch (pieces joined across junctions) is under minor_short_m
+#   spur:    the stretch is under minor_spur_m and ends at a dead end
+minor_rules_default <- c("parking", "short", "spur")
+minor_count_default <- FALSE
+minor_short_m       <- 60
+minor_spur_m        <- 150
+minor_name_pattern  <- "parking|staging|entrance|\\blot\\b"   # regex, case-insensitive
+
 # --- OPENSTREETMAP (trail_source = "osm") ----------------------------------------
 # Only this box is downloaded, in tiles, one request at a time, and cached in
 # data/osm/. The public Overpass servers are shared and run on donations:

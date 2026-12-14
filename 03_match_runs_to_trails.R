@@ -130,7 +130,10 @@ app_data <- list(
                       route_snap_m = route_snap_m, route_default_mi = route_default_mi,
                       route_max_mi = route_max_mi,
                       exclude_rules_default = exclude_rules_default, rule_closed_pattern = rule_closed_pattern,
-                      rule_proposed_pattern = rule_proposed_pattern, rule_road_types = rule_road_types),
+                      rule_proposed_pattern = rule_proposed_pattern, rule_road_types = rule_road_types,
+                      minor_rules_default = minor_rules_default, minor_count_default = minor_count_default,
+                      minor_short_m = minor_short_m, minor_spur_m = minor_spur_m,
+                      minor_name_pattern = minor_name_pattern),
   trail_source = trail_source,                   # "osm" adds the OpenStreetMap credit in the app
   activities   = activities,
   totals       = list(runs = nrow(activities), miles = sum(activities$distance_mi, na.rm = TRUE),

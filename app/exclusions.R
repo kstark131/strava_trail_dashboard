@@ -13,6 +13,7 @@
 #      kind "segment": one trail segment, found by its uid; action "exclude",
 #                      or "include" to bring back a segment a rule or area removed
 #      kind "area":    a polygon; segments at least half inside it are excluded
+#      (action "minor" / "major" on a segment belongs to minor.R, not here)
 #
 # Excluded segments drop out of every total and are drawn grey and dashed. Route
 # suggestions also avoid the ones you could not walk (BLOCKING): closed land,
@@ -95,7 +96,7 @@ apply_exclusions <- function(trails_proj, hits, rules_on, manual) {
 # Flip one segment: excluded -> included and back, keeping the manual list
 # minimal (a click that undoes an earlier click removes that entry).
 toggle_segment <- function(manual, seg, excluded_now, reason) {
-  mine <- manual$kind == "segment" & manual$uid %in% seg$uid
+  mine <- manual$kind == "segment" & manual$uid %in% seg$uid & manual$action %in% c("exclude", "include")
   if (any(mine)) return(manual[!mine, ])                # undo the earlier edit
   entry <- st_sf(kind = "segment", action = if (excluded_now) "include" else "exclude", uid = seg$uid,
                  reason = if (excluded_now) "" else reason, name = seg$name, park = seg$park,
