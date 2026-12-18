@@ -3,7 +3,8 @@
 # ==============================================================================
 # Everything the other scripts read comes from here. Edit this file, not them.
 # Run order: 01_download.R -> 02_prepare_trails.R -> 03_match_runs_to_trails.R
-#            -> app/app.R (Shiny). 04_static_figures.R is optional.
+#            -> app/app.R (Shiny). 04_static_figures.R and 05_year_in_review.R
+#            are optional.
 
 # --- DIRECTORIES ---------------------------------------------------------------
 # With an RStudio project open, getwd() is the project folder and relative paths
@@ -30,10 +31,6 @@ trail_source <- "file"
 # The copies in EBRPD/ are used by default, so no machine-specific path is needed.
 path_parks  <- file.path(dir_project, "EBRPD", "EBRPD_Park_Boundaries_-7891795993450239876")
 path_trails <- file.path(dir_project, "EBRPD", "EBRPD_Roads_and_Trails_-1064327229162888676")
-
-# Optional city boundary, used only by 04_static_figures.R.
-path_city_boundary <- "C:/Users/kstar/Desktop/strava/California_Incorporated_Cities/"
-target_city        <- "Berkeley"
 
 # --- FIELD NAMES IN THE TRAIL AND PARK LAYERS ---------------------------------
 # Defaults match the EBRPD schema. Change these to use another agency's layers.
@@ -141,20 +138,39 @@ osm_cache_days     <- 90      # tiles younger than this are not downloaded again
 osm_pause_sec      <- 5       # wait between tile requests
 osm_overpass_url   <- "https://overpass-api.de/api/interpreter"
 
+# --- PRIVACY ----------------------------------------------------------------------
+# Run tracks within privacy_radius_m of these lon/lat points are cut out of the
+# online copy of the app and out of every figure and animation (the local app
+# is unchanged). Add home, work, anywhere you start often.
+# Example: list(c(-122.2700, 37.8700))
+privacy_zones         <- list()
+privacy_radius_m      <- 400
+
 # --- POSIT CONNECT CLOUD (deploy_connect_cloud.R) ---------------------------------
 # The login (APP_USER / APP_PASSWORD) is set as secret Variables on Connect
 # Cloud, never here or in .Renviron.
 deploy_app_name       <- "trail-dashboard"
 deploy_upload         <- TRUE                # FALSE: only prepare the data, then use RStudio's Publish button
-# Run tracks within privacy_radius_m of these lon/lat points are cut out of the
-# online copy (the local app is unchanged). Add home, work, anywhere you start
-# often. Example: list(c(-122.2700, 37.8700))
-privacy_zones         <- list()
-privacy_radius_m      <- 400
 deploy_run_simplify_m <- 3                   # lighter run tracks online; matching is unaffected
 
+# --- FIGURES (04_static_figures.R, 05_year_in_review.R) ------------------------------
+# Where: park names as they appear in the app's park list (data/parks.rds after
+# 02_prepare_trails.R). Empty = every park. Run tracks within figures_buffer_m of
+# these parks are drawn; trail completion counts only their trails.
+figures_parks       <- character(0)          # e.g. c("Tilden", "Wildcat Canyon", "Sibley")
+figures_title       <- ""                    # name used in titles; "" = the park names, or "All parks"
+figures_buffer_m    <- 300
+figures_zoom_to_runs <- TRUE                 # frame maps on where you ran, not the whole set of parks
+# When: one calendar year, or NA for everything downloaded (see filter_start_date)
+figures_year        <- 2026
+# Output
+figures_animations  <- TRUE                  # the slow part; FALSE for static images only
+figures_anim_format <- "mp4"                 # "mp4" (small, for phones and social) or "gif"
+figures_size_px     <- 1080                  # animations and square images are this many pixels wide
+figures_3d          <- FALSE                 # 04 only: needs rayshader + elevatr and a desktop R session
+
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
-upload_to_gdrive <- FALSE      # 04_static_figures.R only
+upload_to_gdrive <- FALSE      # 04_static_figures.R and 05_year_in_review.R
 
 # --- DERIVED SETTINGS ---------------------------------------------------------
 if (trail_source == "osm") {

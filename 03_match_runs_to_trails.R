@@ -6,6 +6,7 @@
 # re-running this script. Re-run this after every download.
 #
 # Output: data/node_dist.rds (trail_id, node_i, dist_m)
+#         data/node_first_run.rds (trail_id, node_i, first_date, first_activity)
 #         data/park_runs.rds (miles run inside each park boundary)
 #         data/app_data.rds  (everything the Shiny app needs, in lat/lon)
 
@@ -84,6 +85,33 @@ node_dist <- nodes %>%
   select(trail_id, node_i, n_nodes) %>%
   mutate(dist_m = pmin(nn$nn.dists[, 1], max_node_dist_m))
 
+# ------------------------------------------------------------------------------
+# 3b. THE DAY EACH NODE WAS FIRST RUN (for the year-in-review animations)
+# ------------------------------------------------------------------------------
+# Day by day in date order: each day's run points are searched only for nodes
+# not yet run that lie near that day's tracks, and a node takes the first day
+# a point came within default_match_m. Exact to the day; only nodes ever run
+# get a row. Also records which activity it was.
+run_date <- activities$date[match(run_pts$activity_id, activities$id)]
+node_first <- tibble(trail_id = nodes$trail_id, node_i = nodes$node_i,
+                     first_date = as.Date(NA), first_activity = NA_character_)
+todo <- node_dist$dist_m <= default_match_m                       # nodes that will ever be run
+for (d in sort(unique(run_date))) {
+  on_day <- which(run_date == d)
+  bx <- apply(run_xy[on_day, 1:2, drop = FALSE], 2, range)
+  cand <- which(todo & node_xy[, 1] >= bx[1, 1] - default_match_m & node_xy[, 1] <= bx[2, 1] + default_match_m &
+                       node_xy[, 2] >= bx[1, 2] - default_match_m & node_xy[, 2] <= bx[2, 2] + default_match_m)
+  if (!length(cand)) next
+  nd <- RANN::nn2(run_xy[on_day, 1:2, drop = FALSE], node_xy[cand, , drop = FALSE], k = 1)
+  hit <- nd$nn.dists[, 1] <= default_match_m
+  node_first$first_date[cand[hit]] <- as.Date(d, origin = "1970-01-01")
+  node_first$first_activity[cand[hit]] <- run_pts$activity_id[on_day[nd$nn.idx[hit, 1]]]
+  todo[cand[hit]] <- FALSE
+}
+node_first <- filter(node_first, !is.na(first_date))
+message(sprintf("First-run dates for %d nodes, %s to %s", nrow(node_first),
+                format(min(node_first$first_date)), format(max(node_first$first_date))))
+
 # quick look at the default threshold
 cov <- node_dist %>% group_by(trail_id) %>% summarise(frac = mean(dist_m <= default_match_m), .groups = "drop") %>%
   inner_join(st_drop_geometry(trails), by = "trail_id")
@@ -147,6 +175,7 @@ app_data <- list(
 )
 
 saveRDS(node_dist, file.path(dir_data, "node_dist.rds"))
+saveRDS(node_first, file.path(dir_data, "node_first_run.rds"))
 saveRDS(park_runs, file.path(dir_data, "park_runs.rds"))
 saveRDS(app_data,  file.path(dir_data, "app_data.rds"))
 message("Saved data/app_data.rds. Run the app with: shiny::runApp('app')")

@@ -1,0 +1,240 @@
+# ==============================================================================
+# SHARED SET-UP FOR 04_static_figures.R AND 05_year_in_review.R
+# ==============================================================================
+# Reads the pipeline's outputs and applies the FIGURES settings in 00_config.R:
+#   where:   figures_parks (park names from data/parks.rds; empty = every park)
+#   when:    figures_year (NA = everything downloaded), by the local start date
+#   privacy: run points within privacy_radius_m of privacy_zones are dropped
+# and builds what the figures share:
+#   acts         activities in the period, Strava's own distance and climb
+#   track        run points inside the chosen parks (plus figures_buffer_m),
+#                projected, split into pieces at GPS gaps and privacy cuts
+#   track_full   the same runs without the park clip (for whole-run shapes)
+#   EXT          the map frame; map_base() draws parks and trails under a plot
+#   nodes_fig    trail nodes in the chosen parks with the day each was first
+#                run, after exclusions and minor sections, as in the app
+# plus save_png(), save_anim() / encode_frames() and upload_figures().
+
+suppressPackageStartupMessages({
+  library(sf); library(dplyr); library(tidyr); library(ggplot2)
+})
+source("00_config.R")
+source("app/exclusions.R")
+source("app/offline_export.R")
+source("app/minor.R")
+sf_use_s2(FALSE)
+dir.create(dir_figures, showWarnings = FALSE, recursive = TRUE)
+
+MI <- 1609.344; FT <- 3.28084
+PAL <- list(bg = "#fbfaf6", ink = "#1f2a26", muted = "#6b7c74", park = "#ebeae1", park_line = "#cfcbbd",
+            trail = "#c9c5b6", run = "#fc4c02", done = "#1c8a5a", before = "#8fb8a3", new = "#f2a516",
+            todo = "#c4463b", minor = OFFLINE_COL$minor)
+
+# ------------------------------------------------------------------------------
+# WHERE
+# ------------------------------------------------------------------------------
+parks_all  <- readRDS(file.path(dir_data, "parks.rds"))
+trails_all <- readRDS(file.path(dir_data, "trails.rds"))
+OUTSIDE <- "Outside park boundaries"
+
+known <- setdiff(unique(c(parks_all$park, trails_all$park)), OUTSIDE)
+bad <- setdiff(figures_parks, known)
+if (length(bad)) {
+  near <- unique(unlist(lapply(bad, function(b) agrep(b, known, value = TRUE, ignore.case = TRUE, max.distance = 0.2))))
+  stop("figures_parks: no park named ", paste0('"', bad, '"', collapse = ", "), " in data/parks.rds.",
+       if (length(near)) paste0(" Did you mean: ", paste0('"', near, '"', collapse = ", "), "?") else "")
+}
+fig_parks <- if (length(figures_parks)) figures_parks else known
+fig_title <- if (nzchar(figures_title)) figures_title else if (!length(figures_parks)) "All parks" else
+  if (length(figures_parks) <= 3) paste(figures_parks, collapse = " & ") else paste(length(figures_parks), "parks")
+
+# the area: the parks' polygons, plus a margin around trails of parks without one
+area_geom <- c(st_geometry(parks_all[parks_all$park %in% fig_parks, ]),
+               st_buffer(st_geometry(trails_all[trails_all$park %in% setdiff(fig_parks, parks_all$park), ]), 50))
+area     <- st_union(area_geom)
+area_buf <- st_buffer(area, figures_buffer_m)
+
+# ------------------------------------------------------------------------------
+# WHEN
+# ------------------------------------------------------------------------------
+acts_all <- readRDS(file.path(dir_data, "activities.rds")) %>% mutate(date = as.Date(date))
+acts <- if (is.na(figures_year)) acts_all else filter(acts_all, as.integer(format(date, "%Y")) == figures_year)
+if (!nrow(acts)) stop("No activities in figures_year = ", figures_year, ". Check figures_year and filter_start_date.")
+period <- if (is.na(figures_year)) range(acts$date) else as.Date(paste0(figures_year, c("-01-01", "-12-31")))
+period_label <- if (is.na(figures_year)) paste(format(period, "%b %Y"), collapse = " to ") else as.character(figures_year)
+period_end <- min(period[2], max(acts$date))                    # animations stop at the last run
+acts <- acts %>% mutate(elev_ft = if ("total_elevation_gain" %in% names(.)) total_elevation_gain * FT else NA_real_)
+
+# ------------------------------------------------------------------------------
+# TRACKS
+# ------------------------------------------------------------------------------
+pts <- readRDS(file.path(dir_data, "streams.rds")) %>%
+  filter(activity_id %in% acts$id, !is.na(lat), !is.na(lng)) %>%
+  arrange(activity_id, time) %>%
+  mutate(i = row_number())
+xy <- st_coordinates(st_transform(st_as_sf(pts, coords = c("lng", "lat"), crs = crs_global), crs_projected))
+pts <- pts %>% mutate(x = xy[, 1], y = xy[, 2], date = acts$date[match(activity_id, acts$id)]) %>% rename(lon = lng)
+rm(xy)
+
+if (length(privacy_zones)) {
+  z <- st_coordinates(st_transform(st_sfc(lapply(privacy_zones, st_point), crs = crs_global), crs_projected))
+  pts <- pts[RANN::nn2(z[, 1:2, drop = FALSE], cbind(pts$x, pts$y), k = 1)$nn.dists[, 1] > privacy_radius_m, ]
+} else message("No privacy_zones set in 00_config.R: tracks near home will show in the figures.")
+
+# pieces: a new piece after a dropped point (privacy) or a jump longer than run_gap_m
+split_pieces <- function(p) {
+  p %>% group_by(activity_id) %>%
+    mutate(brk = is.na(lag(i)) | i - lag(i) != 1 | sqrt((x - lag(x))^2 + (y - lag(y))^2) > run_gap_m,
+           piece = paste(activity_id, cumsum(brk))) %>%
+    ungroup() %>% select(-brk)
+}
+track_full <- split_pieces(pts)
+
+bb <- st_bbox(area_buf)
+inb <- which(pts$x >= bb$xmin & pts$x <= bb$xmax & pts$y >= bb$ymin & pts$y <= bb$ymax)
+inside <- inb[lengths(st_intersects(st_as_sf(pts[inb, ], coords = c("x", "y"), crs = crs_projected), area_buf)) > 0]
+track <- split_pieces(pts[inside, ]) %>% group_by(piece) %>% filter(n() >= 2) %>% ungroup()
+rm(pts)
+acts$in_area <- acts$id %in% track$activity_id
+track_full <- filter(track_full, activity_id %in% track$activity_id)
+message(sprintf("%s, %s: %d runs (%d in the chosen parks), %s points in the parks",
+                fig_title, period_label, nrow(acts), sum(acts$in_area), format(nrow(track), big.mark = ",")))
+
+# climb from the streams when the activity list has none (e.g. GPX imports)
+if (anyNA(acts$elev_ft)) {
+  gain <- track_full %>% group_by(activity_id) %>%
+    summarise(g = sum(pmax(diff(altitude), 0), na.rm = TRUE) * FT, .groups = "drop")
+  acts$elev_ft <- coalesce(acts$elev_ft, gain$g[match(acts$id, gain$activity_id)])
+}
+
+# keep a point about every step_m along each piece (animations need far fewer points)
+thin_track <- function(p, step_m = 10) {
+  p %>% group_by(piece) %>%
+    mutate(s = cumsum(c(0, sqrt(diff(x)^2 + diff(y)^2))), k = floor(s / step_m)) %>%
+    filter(!duplicated(k) | row_number() == n()) %>%
+    ungroup() %>% select(-s, -k)
+}
+
+# ------------------------------------------------------------------------------
+# MAP FRAME AND BASE LAYERS
+# ------------------------------------------------------------------------------
+# a box around `bb` (xmin, ymin, xmax, ymax) with width / height = aspect
+square_box <- function(bb, aspect = 1, pad = 0.04) {
+  bb <- unname(as.numeric(bb)); cx <- mean(bb[c(1, 3)]); cy <- mean(bb[c(2, 4)])
+  w <- (bb[3] - bb[1]) * (1 + 2 * pad); h <- (bb[4] - bb[2]) * (1 + 2 * pad)
+  if (w / h < aspect) w <- h * aspect else h <- w / aspect
+  c(xmin = cx - w / 2, ymin = cy - h / 2, xmax = cx + w / 2, ymax = cy + h / 2)
+}
+EXT <- if (figures_zoom_to_runs && nrow(track)) {
+  c(quantile(track$x, 0.001), quantile(track$y, 0.001), quantile(track$x, 0.999), quantile(track$y, 0.999))
+} else as.numeric(st_bbox(area))
+EXT <- square_box(EXT)
+
+clip_to <- function(x, box) {
+  st_agr(x) <- "constant"
+  suppressWarnings(st_intersection(x, st_as_sfc(st_bbox(box, crs = st_crs(crs_projected)))))
+}
+parks_ext  <- clip_to(parks_all[, "park"], EXT)
+trails_ext <- clip_to(trails_all[, c("trail_id", "park")], EXT)
+
+map_base <- function(box = EXT, trails = TRUE, parks = parks_ext, tr = trails_ext) {
+  list(geom_sf(data = parks, fill = PAL$park, colour = PAL$park_line, linewidth = 0.25, inherit.aes = FALSE),
+       if (trails) geom_sf(data = tr, colour = PAL$trail, linewidth = 0.2, inherit.aes = FALSE),
+       coord_sf(crs = crs_projected, xlim = box[c(1, 3)], ylim = box[c(2, 4)], expand = FALSE, datum = NA))
+}
+theme_fig <- function(base = 11) {
+  theme_void(base_size = base) +
+    theme(plot.background = element_rect(fill = PAL$bg, colour = NA),
+          plot.title = element_text(face = "bold", colour = PAL$ink, size = rel(1.35), margin = margin(4, 0, 2, 0)),
+          plot.subtitle = element_text(colour = PAL$muted, margin = margin(0, 0, 6, 0)),
+          plot.caption = element_text(colour = PAL$muted, size = rel(0.75)),
+          plot.margin = margin(12, 12, 10, 12),
+          legend.text = element_text(colour = PAL$ink), legend.title = element_text(colour = PAL$muted))
+}
+
+# ------------------------------------------------------------------------------
+# TRAIL COMPLETION, AS IN THE APP
+# ------------------------------------------------------------------------------
+# Service roads, default exclusion rules and your saved exclusions are left out;
+# minor sections (at the default match distance) leave the totals.
+P <- list(rule_closed_pattern = rule_closed_pattern, rule_proposed_pattern = rule_proposed_pattern,
+          rule_road_types = rule_road_types, minor_short_m = minor_short_m, minor_spur_m = minor_spur_m,
+          minor_name_pattern = minor_name_pattern)
+manual   <- read_exclusions("app/exclusions.geojson")
+excl     <- apply_exclusions(trails_all, rule_hits(trails_all, P, OUTSIDE), exclude_rules_default, manual)
+scope    <- trails_all %>% filter(park %in% fig_parks, !is_service, !trail_id %in% excl$trail_id)
+node_dist  <- readRDS(file.path(dir_data, "node_dist.rds"))
+node_first <- readRDS(file.path(dir_data, "node_first_run.rds"))
+pieces_m <- coverage_pieces_at(node_dist, trails_all, default_match_m, ll = FALSE)
+mn <- find_minor(pieces_m, trails_all, segment_dead_ends(trails_all, route_snap_m), scope$trail_id,
+                 minor_rules_default, P, manual, route_snap_m)
+
+nodes_fig <- node_dist %>%
+  filter(trail_id %in% scope$trail_id) %>%
+  select(trail_id, node_i, n_nodes) %>%
+  left_join(select(node_first, trail_id, node_i, first_date), by = c("trail_id", "node_i")) %>%
+  mutate(park = scope$park[match(trail_id, scope$trail_id)],
+         len_m = scope$length_m[match(trail_id, scope$trail_id)] / n_nodes,
+         minor = paste(trail_id, node_i) %in% minor_nodes(mn, pieces_m, node_dist),
+         first_date = if_else(first_date > period_end, as.Date(NA), first_date))    # runs after the period
+
+# Pieces of trail with the same first-run day (NA = not run by the end of the
+# period), cut where that day or the minor flag changes. Projected sf.
+first_run_pieces <- function() {
+  nd <- nodes_fig %>% arrange(trail_id, node_i)
+  key <- paste(nd$trail_id, nd$first_date, nd$minor)
+  brk <- c(TRUE, key[-1] != key[-length(key)])
+  last <- c(which(brk)[-1] - 1L, nrow(nd))
+  iv <- data.frame(trail_id = nd$trail_id[brk], first_date = nd$first_date[brk], minor = nd$minor[brk],
+                   park = nd$park[brk], from = (nd$node_i[brk] - 1) / nd$n_nodes[brk], to = nd$node_i[last] / nd$n_nodes[brk])
+  g <- st_geometry(trails_all)[match(iv$trail_id, trails_all$trail_id)]
+  geoms <- unclass(g)
+  for (i in which(iv$from > 0 | iv$to < 1)) geoms[[i]] <- line_substring(g[[i]], iv$from[i], iv$to[i])
+  st_sf(iv, geometry = st_sfc(geoms, crs = st_crs(trails_all)))
+}
+
+# ------------------------------------------------------------------------------
+# OUTPUT HELPERS
+# ------------------------------------------------------------------------------
+save_png <- function(p, name, w_px = figures_size_px, h_px = w_px, dpi = 200) {
+  f <- file.path(dir_figures, name)
+  ggsave(f, p, width = w_px / dpi, height = h_px / dpi, dpi = dpi, bg = PAL$bg)
+  message("  ", name)
+  invisible(f)
+}
+
+anim_file <- function(name) file.path(dir_figures, paste0(name, ".", figures_anim_format))
+
+# gganimate objects: mp4 via av, gif via gifski when installed (else magick)
+save_anim <- function(anim, name, nframes, fps = 30, end_pause = fps * 2, w_px = figures_size_px, h_px = w_px) {
+  f <- anim_file(name)
+  r <- if (figures_anim_format == "mp4") gganimate::av_renderer(f) else
+    if (requireNamespace("gifski", quietly = TRUE)) gganimate::gifski_renderer(f) else gganimate::magick_renderer()
+  a <- suppressMessages(suppressWarnings(gganimate::animate(anim, nframes = nframes, fps = fps, end_pause = end_pause, width = w_px, height = h_px,
+                          res = 200, bg = PAL$bg, renderer = r)))
+  if (inherits(a, "magick-image")) magick::image_write(a, f)
+  message("  ", basename(f))
+  invisible(f)
+}
+
+# PNG frames drawn by a loop -> one video or gif
+encode_frames <- function(files, name, fps = 30) {
+  f <- anim_file(name)
+  if (figures_anim_format == "mp4") {
+    av::av_encode_video(files, f, framerate = fps, verbose = FALSE)
+  } else if (requireNamespace("gifski", quietly = TRUE)) {
+    gifski::gifski(files, f, width = figures_size_px, height = figures_size_px, delay = 1 / fps, progress = FALSE)
+  } else {
+    magick::image_write(magick::image_animate(magick::image_scale(magick::image_read(files), "720"), fps = min(fps, 25)), f)
+  }
+  message("  ", basename(f))
+  invisible(f)
+}
+
+upload_figures <- function(files, folder = "Strava_R_outputs") {
+  if (!upload_to_gdrive || !length(files)) return(invisible())
+  library(googledrive)
+  target <- drive_find(pattern = folder, type = "folder", n_max = 1)
+  if (!nrow(target)) target <- drive_mkdir(folder)
+  for (f in files) drive_upload(media = f, path = target, overwrite = TRUE)
+}

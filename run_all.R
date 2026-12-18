@@ -18,4 +18,6 @@ if (outdated(file.path(dir_data, "trails.rds"), c(path_trails, path_parks, "02_p
   source("02_prepare_trails.R")
 } else message("Trail and park layers unchanged, skipping 02_prepare_trails.R")
 source("03_match_runs_to_trails.R")
+# source("04_static_figures.R")                   # optional figures, set up in the FIGURES section of 00_config.R
+# source("05_year_in_review.R")
 shiny::runApp("app")

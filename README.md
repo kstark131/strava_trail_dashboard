@@ -8,7 +8,9 @@ An R port of the trail dashboard, split into scripts you can change one at a tim
 02a_fetch_osm.R                   optional: trails and parks from OpenStreetMap instead of your own layers
 02_prepare_trails.R               trail and park layers -> segments, sample nodes, park assignment
 03_match_runs_to_trails.R         nearest-run distance per node, miles run per park, app bundle
-04_static_figures.R               your previous figure script, adapted (optional)
+figures_common.R                  shared setup for 04 and 05: area, period, tracks, completion by date
+04_static_figures.R               heatmap, grade and altitude maps, top-10 runs, two animations (optional)
+05_year_in_review.R               year in review: trails filling in, completion by park, poster (optional)
 90_export_json_for_html_dashboard.R  writes strava_Run.json for the Python/HTML version (optional)
 app/app.R                         the Shiny dashboard
 app/route_suggest.R               route suggestions (sourced by app.R)
@@ -274,6 +276,52 @@ automatically, so OSM works outside the Bay Area too. OSM trail names and park
 boundaries are less consistent than an agency layer, and many paths have no
 name ("Unnamed trail"). The app credits OpenStreetMap when this source is used.
 
+## Figures and the year in review, December 2026
+
+`04_static_figures.R` and `05_year_in_review.R` are optional and read what 03
+writes, so run them after `03_match_runs_to_trails.R`. Both use
+`figures_common.R`, and everything you set is in the FIGURES section of
+`00_config.R`:
+
+| setting | what it does |
+| --- | --- |
+| `figures_parks` | park names from `parks.rds`; empty = all parks. A misspelt name stops with suggestions |
+| `figures_title` | "" = built from the park names |
+| `figures_year` | the year to show; `NA` = everything downloaded |
+| `figures_zoom_to_runs` | frame the maps on where you ran rather than the whole area |
+| `figures_animations`, `figures_anim_format` | turn animations off, or write GIF instead of MP4 |
+| `figures_3d` | rayshader figures (needs rayshader and elevatr; untested) |
+
+The city boundary file is gone: the area is now the parks you pick.
+`privacy_zones` (moved to its own PRIVACY section) now also drops GPS points
+near home from every figure, so set it before you share any.
+
+**04** writes `map_1_heatmap.png`, `map_2_grade.png`, `map_3_altitude.png`,
+`map_4_top10_longest.png`, `map_5_top10_climbs.png` and the animations
+`anim_elapsed` and `anim_proportional`. Grade and altitude use only
+full-resolution streams. Top-10 runs are drawn whole, each scaled to its tile.
+Elevation is in feet.
+
+**05** writes, to `figures/`:
+
+- `yir_trails_filling`: the trail network filling in day by day. Trails you
+  had run before the year are pale green, new ones flash orange and settle to
+  green, and the subtitle counts the share run and new trail miles.
+- `yir_completion_by_park.png` and `yir_completion_race`: share of each park's
+  trails run through the year, for the parks where you ran the most new trail.
+- `yir_new_vs_repeat.png`: miles by month, split into new trail and the rest.
+- `yir_replay`: every run of the year drawn in order.
+- `yir_heatmap_by_month`: the heatmap building month by month.
+- `yir_parks.png`: one tile per park, with the share run and what changed.
+- `yir_calendar.png`: every day of the year, coloured by miles, with circles
+  on days you ran new trail.
+- `yir_poster.png`: the year's totals on one page, sized for a phone.
+
+Completion uses your exclusions and leaves minor sections out, the same as
+the app's defaults. Expect a few minutes per animation; with
+`figures_animations <- FALSE` the stills take seconds. Files are uploaded to
+Google Drive when `upload_to_gdrive` is TRUE.
+
 ## Map colours, November 2026
 
 "Trail colours" now defaults to **Run / not run**: every trail is cut where your
@@ -370,5 +418,6 @@ Every output reads from one of those reactives, so a new filter only has to be a
 | nodes.rds | 02 | sf POINT per sample node: trail_id, node_i, n_nodes |
 | parks.rds | 02 | sf polygon per park, unioned by name |
 | node_dist.rds | 03 | trail_id, node_i, dist_m |
+| node_first_run.rds | 03 | trail_id, node_i, first_date, first_activity: the first day a run came within `default_match_m` of each node |
 | park_runs.rds | 03 | miles run and run count inside each park |
 | app_data.rds | 03 | everything the app loads |
