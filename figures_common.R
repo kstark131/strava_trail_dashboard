@@ -46,6 +46,7 @@ if (length(bad)) {
 }
 fig_parks <- if (length(figures_parks)) figures_parks else known
 fig_title <- if (nzchar(figures_title)) figures_title else if (!length(figures_parks)) "All parks" else
+  if (length(focus_parks) && setequal(figures_parks, focus_parks)) focus_title else
   if (length(figures_parks) <= 3) paste(figures_parks, collapse = " & ") else paste(length(figures_parks), "parks")
 
 # the area: the parks' polygons, plus a margin around trails of parks without one

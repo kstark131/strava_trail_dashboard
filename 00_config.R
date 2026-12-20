@@ -153,12 +153,27 @@ deploy_app_name       <- "trail-dashboard"
 deploy_upload         <- TRUE                # FALSE: only prepare the data, then use RStudio's Publish button
 deploy_run_simplify_m <- 3                   # lighter run tracks online; matching is unaffected
 
+# --- FOCUS PARKS ------------------------------------------------------------------
+# The parks you are working on now. Used when no single park is chosen: the
+# app's offline-map download starts with these ticked, export_offline.R writes
+# files for these, and the figures default to them. Names as in the app's park
+# list. character(0) = every park.
+focus_parks <- c("Huckleberry",
+                 "Reinhardt Redwood",
+                 "Roberts",
+                 "Sibley",
+                 "Tilden",
+                 "Tilden (Botanic Garden)",
+                 "Tilden (Nature Area)",
+                 "Wildcat Canyon")
+focus_title <- "Focus parks"                 # how the set is named in file names and titles
+
 # --- FIGURES (04_static_figures.R, 05_year_in_review.R) ------------------------------
 # Where: park names as they appear in the app's park list (data/parks.rds after
 # 02_prepare_trails.R). Empty = every park. Run tracks within figures_buffer_m of
 # these parks are drawn; trail completion counts only their trails.
-figures_parks       <- character(0)          # e.g. c("Tilden", "Wildcat Canyon", "Sibley")
-figures_title       <- ""                    # name used in titles; "" = the park names, or "All parks"
+figures_parks       <- focus_parks           # or e.g. c("Tilden", "Sibley"); character(0) = every park
+figures_title       <- ""                    # name used in titles; "" = focus_title, the park names, or "All parks"
 figures_buffer_m    <- 300
 figures_zoom_to_runs <- TRUE                 # frame maps on where you ran, not the whole set of parks
 # When: one calendar year, or NA for everything downloaded (see filter_start_date)

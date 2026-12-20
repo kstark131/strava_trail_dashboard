@@ -195,6 +195,16 @@ import files, so the recommended app is **Organic Maps**: free on iPhone and
 Android, no account, no ads, maps stored on the phone, and it opens KML files
 straight from Downloads, Mail or AirDrop.
 
+**Focus parks.** `focus_parks` in `00_config.R` lists the parks you are working
+on. When no single park is chosen in the app, the download panel shows a park
+list with those already picked: remove one with its ×, type to add another, or
+use the Focus parks / All parks / Clear links. The file is named after the
+choice (`Focus_parks_not_run_<date>.kml`) and has one line per trail; with
+every park picked it has one line per park, as before. `export_offline.R`
+writes a file per focus park plus one with all of them, and the figures default
+to the same parks. Re-run `03_match_runs_to_trails.R` after changing the list so
+the app picks it up.
+
 **Once:** install Organic Maps, open it while you have signal, zoom to the East
 Bay and tap Download when it offers the map for that region (or find it under
 Settings/Menu > Download maps). Maps are stored by region and work fully offline.
@@ -285,7 +295,7 @@ writes, so run them after `03_match_runs_to_trails.R`. Both use
 
 | setting | what it does |
 | --- | --- |
-| `figures_parks` | park names from `parks.rds`; empty = all parks. A misspelt name stops with suggestions |
+| `figures_parks` | park names from `parks.rds`; defaults to `focus_parks`, empty = all parks. A misspelt name stops with suggestions |
 | `figures_title` | "" = built from the park names |
 | `figures_year` | the year to show; `NA` = everything downloaded |
 | `figures_zoom_to_runs` | frame the maps on where you ran rather than the whole area |

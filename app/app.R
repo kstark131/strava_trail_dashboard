@@ -47,8 +47,12 @@ RP <- modifyList(list(route_snap_m = 15, route_default_mi = 5, route_max_mi = 20
                       rule_proposed_pattern = "proposed|future trail", rule_road_types = "Paved Road",
                       minor_rules_default = c("parking", "short", "spur"), minor_count_default = FALSE,
                       minor_short_m = 60, minor_spur_m = 150,
-                      minor_name_pattern = "parking|staging|entrance|\\blot\\b"),
+                      minor_name_pattern = "parking|staging|entrance|\\blot\\b",
+                      focus_parks = character(0), focus_title = "Focus parks"),
                  as.list(D$params))
+# the parks the offline download starts with when no single park is chosen (focus_parks in 00_config.R)
+OFF_PARKS <- setdiff(park_choices, "")
+FOCUS <- intersect(RP$focus_parks, OFF_PARKS)
 trail_source <- if (is.null(D$trail_source)) "file" else D$trail_source
 
 # exclusion rules are evaluated once; the switches only choose which apply
@@ -161,7 +165,16 @@ ui <- page_sidebar(
         "Offline map for your phone",
         p(class = "small mb-2",
           "Download the trails you haven't run, as on the map, and open the file in Organic Maps",
-          "(free) to see them with no signal. Choose a park first for one line per trail."),
+          "(free) to see them with no signal. With no park chosen above, pick the parks for the file here."),
+        conditionalPanel(
+          "input.park == ''",
+          selectizeInput("off_parks", "Parks in the file", choices = OFF_PARKS,
+                         selected = if (length(FOCUS)) FOCUS else OFF_PARKS, multiple = TRUE,
+                         options = list(plugins = list("remove_button"), placeholder = "Type a park name")),
+          div(class = "small mb-2", style = "margin-top: -0.6rem",
+              if (length(FOCUS)) tagList(actionLink("off_focus", RP$focus_title), " \u00b7 "),
+              actionLink("off_every", "All parks"), " \u00b7 ", actionLink("off_none", "Clear"))
+        ),
         radioButtons("off_fmt", NULL,
                      choices = c("KML: Organic Maps, Google Earth" = "kml",
                                  "GPX: OsmAnd, CalTopo, Gaia GPS" = "gpx"), selected = "kml"),
@@ -839,10 +852,23 @@ server <- function(input, output, session) {
   )
 
   # ---- offline map file (offline_export.R): what the map shows as not run
+  # With no single park chosen, the file holds the parks picked in off_parks (focus parks to start).
+  observeEvent(input$off_focus, updateSelectizeInput(session, "off_parks", selected = FOCUS))
+  observeEvent(input$off_every, updateSelectizeInput(session, "off_parks", selected = OFF_PARKS))
+  observeEvent(input$off_none, updateSelectizeInput(session, "off_parks", selected = character(0)))
+  off_parks <- reactive(if (nzchar(input$park)) input$park else intersect(input$off_parks, OFF_PARKS))
+  # the name on the file: one park, the focus set, every park ("" = one line per park), or "N parks"
+  off_label <- reactive({
+    pk <- off_parks()
+    if (nzchar(input$park)) input$park else if (length(pk) == 1) pk else
+      if (length(FOCUS) && setequal(pk, FOCUS)) RP$focus_title else
+      if (setequal(pk, OFF_PARKS)) "" else sprintf("%d parks", length(pk))
+  })
   output$off_info <- renderUI({
-    l <- cov(); mnr <- sum(l$minor_m); todo <- sum(l$length_all_m - l$done_m) - mnr
+    if (!length(off_parks())) return(p(class = "small text-danger mb-2", "Pick at least one park."))
+    l <- filter(cov(), park %in% off_parks()); mnr <- sum(l$minor_m); todo <- sum(l$length_all_m - l$done_m) - mnr
     p(class = "small text-muted mb-2",
-      sprintf("%s: %s mi not run yet at %d m%s.", if (nzchar(input$park)) input$park else "All parks, one line per park",
+      sprintf("%s: %s mi not run yet at %d m%s.", if (nzchar(off_label())) off_label() else "All parks, one line per park",
               fmt1(todo / M_PER_MI), as.integer(input$thr),
               if (mnr > 0) sprintf(", plus %s mi minor", fmt1(mnr / M_PER_MI)) else ""))
   })
@@ -852,12 +878,13 @@ server <- function(input, output, session) {
                                     fmt1(mnr / M_PER_MI), fmt1(unrun / M_PER_MI)))
   })
   output$off_dl <- downloadHandler(
-    filename = function() offline_names(input$park, input$off_fmt)$file,
+    filename = function() offline_names(off_label(), input$off_fmt)$file,
     content = function(f) {
-      mn <- minor()
-      pieces <- coverage_pieces(input$thr) %>% filter(trail_id %in% scope()$trail_id) %>%
+      mn <- minor(); pk <- off_parks(); if (!length(pk)) pk <- OFF_PARKS
+      ids <- scope()$trail_id[scope()$park %in% pk]
+      pieces <- coverage_pieces(input$thr) %>% filter(trail_id %in% ids) %>%
         mutate(minor = mn$reason[match(pid, mn$pid)])
-      export_offline(f, input$off_fmt, pieces, trails_ll, st_crs(trails_proj), park = input$park,
+      export_offline(f, input$off_fmt, pieces, trails_ll, st_crs(trails_proj), park = off_label(),
                      thr = input$thr, include_run = isTRUE(input$off_run), include_minor = isTRUE(input$off_minor))
     }
   )

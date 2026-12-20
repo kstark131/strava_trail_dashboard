@@ -1,8 +1,9 @@
 # ==============================================================================
 # OFFLINE MAP FILES FOR EVERY PARK
 # ==============================================================================
-# Writes one KML per park with the trails you have not run yet, plus one for all
-# parks, to exports/ (git-ignored). Open them on your phone in Organic Maps to
+# Writes one KML per focus park (focus_parks in 00_config.R) with the trails you
+# have not run yet, plus one file with all of them, to exports/ (git-ignored).
+# With focus_parks empty it writes every park plus an all-parks file. Open them on your phone in Organic Maps to
 # see them with no signal: AirDrop, email or a cloud drive gets them there.
 # The app's "Offline map for your phone" panel does the same for one park at a
 # time, with whatever settings are on screen.
@@ -25,6 +26,7 @@ export_format  <- "kml"        # or "gpx"
 export_dir     <- file.path(dir_project, "exports")
 export_run_too <- FALSE        # TRUE: also draw trails already run, in green
 export_minor   <- TRUE         # FALSE: leave minor sections out of the files
+export_parks   <- focus_parks  # character(0) = every park
 
 D <- readRDS(file.path(dir_data, "app_data.rds"))
 manual <- read_exclusions("app/exclusions.geojson")
@@ -40,10 +42,17 @@ mn <- find_minor(coverage_pieces_at(D$node_dist, D$trails_proj, default_match_m,
 pieces <- coverage_pieces_at(D$node_dist, D$trails_proj, default_match_m) %>% filter(trail_id %in% scope$trail_id) %>%
   mutate(minor = mn$reason[match(pid, mn$pid)])
 parks <- setdiff(sort(unique(scope$park)), "Outside park boundaries")
+if (length(export_parks)) {
+  bad <- setdiff(export_parks, parks)
+  if (length(bad)) warning("No trails to export for: ", paste(bad, collapse = ", "), call. = FALSE)
+  parks <- intersect(export_parks, parks)
+}
+# the combined file: "" = every park, one line per park; otherwise one line per trail
+all_label <- if (length(export_parks)) focus_title else ""
 
 dir.create(export_dir, showWarnings = FALSE)
-for (pk in c(parks, "")) {
-  ids <- if (nzchar(pk)) scope$trail_id[scope$park == pk] else scope$trail_id
+for (pk in c(parks, all_label)) {
+  ids <- if (nzchar(pk) && pk != focus_title) scope$trail_id[scope$park == pk] else scope$trail_id[scope$park %in% parks]
   f <- file.path(export_dir, offline_names(pk, export_format)$file)
   msg <- export_offline(f, export_format, filter(pieces, trail_id %in% ids), scope, st_crs(D$trails_proj),
                         park = pk, thr = default_match_m, include_run = export_run_too, include_minor = export_minor)
