@@ -186,7 +186,7 @@ figures_year        <- NA
 figures_animations  <- F                  # the slow part; FALSE for static images only
 figures_anim_format <- "gif"                 # "gif" as before, or "mp4" (smaller, for phones and social)
 figures_size_px     <- 800                   # animations are this many pixels wide (images are 10 in at 300 dpi)
-figures_3d          <- T                 # 04 only: needs rayshader + elevatr and a desktop R session
+figures_3d          <- T                 # 04 only: needs rayshader (1.0+) + elevatr; no OpenGL window, so it works on macOS Tahoe
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
 upload_to_gdrive <- FALSE      # 04_static_figures.R and 05_year_in_review.R

@@ -14,7 +14,7 @@
 #   anim_elapsed               every run from a common start ("Elapsed: N mins")
 #   anim_proportional          every run finishing together ("Progress: N%")
 #   anim_sequential            every run, one after another, in date order
-#   <title>_3d_density.png, <title>_3d_climbs.png   with figures_3d
+#   <title>_3d_density.png, <title>_3d_climbs.png   with figures_3d (rayshader 1.0+, no OpenGL needed)
 #
 # Kept from the pipeline rework: the chosen parks and year, privacy_zones,
 # runs imported from GPX files in the heatmap and animations, grade and
@@ -139,21 +139,39 @@ if (figures_animations) {
 }
 
 # ------------------------------------------------------------------------------
-# 3. 3D MAPS (optional; needs a desktop R session for the rgl window)
+# 3. 3D MAPS (optional)
 # ------------------------------------------------------------------------------
+# No OpenGL window is needed. macOS Tahoe (26) dropped OpenGL support for
+# XQuartz, so rgl's normal build can't load there ("Library not loaded:
+# /opt/X11/lib/libGLU.1.dylib"). Following the rgl and rayshader maintainers
+# (rgl issue #488, rayshader issue #27), rgl uses its null device and
+# render_snapshot() draws the stills with rayshader's software renderer
+# (rayvertex). This must be set before rgl loads, so it is set here, before
+# library(rayshader). It works the same on every system.
 if (figures_3d) {
-  for (p in c("rayshader", "elevatr", "raster")) if (!requireNamespace(p, quietly = TRUE)) stop('install.packages("', p, '") for figures_3d')
+  for (p in c("rayshader", "elevatr")) if (!requireNamespace(p, quietly = TRUE)) stop('install.packages("', p, '") for figures_3d')
+  if (packageVersion("rayshader") < "1.0.0")
+    stop("figures_3d needs rayshader 1.0.0 or newer to render without OpenGL (you have ", packageVersion("rayshader"), "). ",
+         'Update with install.packages("rayshader") or remotes::install_github("tylermorganwall/rayshader").')
+  options(rgl.useNULL = TRUE)
   library(rayshader)
-  message("3D renders")
+  message("3D renders (software rendered, no OpenGL window)")
   stem <- gsub("[^a-z0-9]+", "_", tolower(fig_title))
+  px_3d <- 1000                                        # the original rgl window was 1000 x 1000
+  snap <- function(file) {
+    render_snapshot(file, software_render = TRUE, width = px_3d, height = px_3d,
+                    line_radius = 1.5, fsaa = 2, clear = TRUE)   # paths are drawn as tubes; 1.5 cells wide is about 4 px
+    file
+  }
 
   p_hex <- ggplot(track, aes(x = lon, y = lat)) +
     geom_hex(bins = 80, aes(fill = after_stat(count))) +
     scale_fill_viridis_c(option = "magma", name = "Run Count") +
     theme_void() +
     theme(legend.position = "none")
-  plot_gg(p_hex, width = 5, height = 5, multicore = TRUE, scale = 250, zoom = 0.6, phi = 45, theta = 30, windowsize = c(1000, 1000))
-  out <- c(out, f <- file.path(dir_figures, paste0(stem, "_3d_density.png"))); render_snapshot(f)
+  plot_gg(p_hex, width = 5, height = 5, multicore = TRUE, vertical_exaggeration = 250, zoom = 0.6, phi = 45, theta = 30,
+          window_size = c(px_3d, px_3d))
+  out <- c(out, snap(file.path(dir_figures, paste0(stem, "_3d_density.png"))))
 
   # terrain cut to the parks' outline, with the 10 biggest climbs on it
   elev_raster <- elevatr::get_elev_raster(st_transform(st_sf(geometry = area), crs_global), z = 12, clip = "locations")
@@ -162,14 +180,14 @@ if (figures_3d) {
     sphere_shade(texture = "desert") %>%
     add_shadow(ray_shade(elev_matrix, zscale = 3), 0.5) %>%
     add_shadow(ambient_shade(elev_matrix), 0) %>%
-    plot_3d(elev_matrix, zscale = 10, fov = 0, theta = 45, zoom = 0.75, phi = 45)
+    plot_3d(elev_matrix, zscale = 10, fov = 0, theta = 45, zoom = 0.75, phi = 45, window_size = c(px_3d, px_3d))
   climbs <- filter(data_top_climb, !is.na(altitude))
   for (pc in unique(climbs$piece)) {                   # one path per piece, so runs aren't joined to each other
     d <- climbs[climbs$piece == pc, ]
-    render_path(extent = raster::extent(elev_raster), lat = d$lat, long = d$lon, altitude = d$altitude + 5,
+    render_path(extent = elev_raster, lat = d$lat, long = d$lon, altitude = d$altitude + 5,
                 zscale = 10, color = PAL$run, linewidth = 2, clear_previous = FALSE)
   }
-  out <- c(out, f <- file.path(dir_figures, paste0(stem, "_3d_climbs.png"))); render_snapshot(f)
+  out <- c(out, snap(file.path(dir_figures, paste0(stem, "_3d_climbs.png"))))
 }
 
 upload_figures(out)

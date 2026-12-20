@@ -301,7 +301,7 @@ writes, so run them after `03_match_runs_to_trails.R`. Both use
 | `figures_zoom_to_runs` | `FALSE` (default) frames the maps on the parks, as the city boundary did; `TRUE` on where you ran |
 | `figures_animations`, `figures_anim_format` | turn animations off; GIF (default) or MP4 |
 | `figures_size_px` | animation width in pixels (800) |
-| `figures_3d` | rayshader figures (needs rayshader, elevatr and raster; untested here) |
+| `figures_3d` | rayshader figures (needs rayshader 1.0 or newer and elevatr). Rendered without an OpenGL window, so it works on macOS Tahoe, where rgl can't open one |
 
 The figures keep the look of the original Berkeley script: white background,
 `theme_void()`, Strava orange, short titles, GIFs at 20 fps. The outline of
