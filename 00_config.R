@@ -157,17 +157,35 @@ deploy_run_simplify_m <- 3                   # lighter run tracks online; matchi
 # Where: park names as they appear in the app's park list (data/parks.rds after
 # 02_prepare_trails.R). Empty = every park. Run tracks within figures_buffer_m of
 # these parks are drawn; trail completion counts only their trails.
-figures_parks       <- character(0)          # e.g. c("Tilden", "Wildcat Canyon", "Sibley")
+# figures_parks       <- c("Anthony Chabot",
+#                                  "Claremont Canyon",      
+#                                  "Huckleberry",            
+#                                  "Lake Chabot",            
+#                                  "Reinhardt Redwood",      
+#                                  "Roberts",                
+#                                  "Sibley",                 
+#                                  "Tilden",                 
+#                                  "Tilden (Botanic Garden)",
+#                                  "Tilden (Nature Area)",  
+#                                  "Wildcat Canyon")
+ figures_parks       <- character("Huckleberry",            
+                                 "Reinhardt Redwood",
+                                 "Roberts",
+                                 "Sibley",
+                                 "Tilden",
+                                 "Tilden (Botanic Garden)",
+                                 "Tilden (Nature Area)",
+                                 "Wildcat Canyon"    )
 figures_title       <- ""                    # name used in titles; "" = the park names, or "All parks"
 figures_buffer_m    <- 300
 figures_zoom_to_runs <- TRUE                 # frame maps on where you ran, not the whole set of parks
 # When: one calendar year, or NA for everything downloaded (see filter_start_date)
-figures_year        <- 2026
+figures_year        <- NA
 # Output
-figures_animations  <- TRUE                  # the slow part; FALSE for static images only
+figures_animations  <- F                  # the slow part; FALSE for static images only
 figures_anim_format <- "mp4"                 # "mp4" (small, for phones and social) or "gif"
 figures_size_px     <- 1080                  # animations and square images are this many pixels wide
-figures_3d          <- FALSE                 # 04 only: needs rayshader + elevatr and a desktop R session
+figures_3d          <- T                 # 04 only: needs rayshader + elevatr and a desktop R session
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
 upload_to_gdrive <- FALSE      # 04_static_figures.R and 05_year_in_review.R
