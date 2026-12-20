@@ -179,13 +179,13 @@ focus_title <- "Focus parks"                 # how the set is named in file name
 figures_parks       <- focus_parks           # or e.g. c("Tilden", "Sibley"); character(0) = every park
 figures_title       <- ""                    # name used in titles; "" = focus_title, the park names, or "All parks"
 figures_buffer_m    <- 300
-figures_zoom_to_runs <- TRUE                 # frame maps on where you ran, not the whole set of parks
+figures_zoom_to_runs <- FALSE                # TRUE: frame maps on where you ran, not the whole set of parks
 # When: one calendar year, or NA for everything downloaded (see filter_start_date)
 figures_year        <- NA
 # Output
 figures_animations  <- F                  # the slow part; FALSE for static images only
-figures_anim_format <- "mp4"                 # "mp4" (small, for phones and social) or "gif"
-figures_size_px     <- 1080                  # animations and square images are this many pixels wide
+figures_anim_format <- "gif"                 # "gif" as before, or "mp4" (smaller, for phones and social)
+figures_size_px     <- 800                   # animations are this many pixels wide (images are 10 in at 300 dpi)
 figures_3d          <- T                 # 04 only: needs rayshader + elevatr and a desktop R session
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------

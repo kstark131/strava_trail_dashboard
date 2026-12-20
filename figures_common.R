@@ -10,7 +10,8 @@
 #   track        run points inside the chosen parks (plus figures_buffer_m),
 #                projected, split into pieces at GPS gaps and privacy cuts
 #   track_full   the same runs without the park clip (for whole-run shapes)
-#   EXT          the map frame; map_base() draws parks and trails under a plot
+#   EXT          the map frame; boundary() draws the outline of the chosen parks
+#                (merged into one shape, where the city boundary used to be)
 #   nodes_fig    trail nodes in the chosen parks with the day each was first
 #                run, after exclusions and minor sections, as in the app
 # plus save_png(), save_anim() / encode_frames() and upload_figures().
@@ -26,9 +27,11 @@ sf_use_s2(FALSE)
 dir.create(dir_figures, showWarnings = FALSE, recursive = TRUE)
 
 MI <- 1609.344; FT <- 3.28084
-PAL <- list(bg = "#fbfaf6", ink = "#1f2a26", muted = "#6b7c74", park = "#ebeae1", park_line = "#cfcbbd",
-            trail = "#c9c5b6", run = "#fc4c02", done = "#1c8a5a", before = "#8fb8a3", new = "#f2a516",
-            todo = "#c4463b", minor = OFFLINE_COL$minor)
+# the look of the original Berkeley figures: white, grey outlines, Strava orange
+PAL <- list(bg = "white", ink = "black", muted = "gray40", area = "gray95", area_line = "gray80",
+            run = "#fc4c02", purple = "purple", climb = "darkred",
+            # trail status in 05
+            not_run = "gray72", minor = "gray86", before = "gray35", new = "#fc4c02", fresh = "darkred")
 
 # ------------------------------------------------------------------------------
 # WHERE
@@ -135,22 +138,19 @@ clip_to <- function(x, box) {
   st_agr(x) <- "constant"
   suppressWarnings(st_intersection(x, st_as_sfc(st_bbox(box, crs = st_crs(crs_projected)))))
 }
-parks_ext  <- clip_to(parks_all[, "park"], EXT)
-trails_ext <- clip_to(trails_all[, c("trail_id", "park")], EXT)
+outline <- clip_to(st_sf(geometry = area), EXT)
 
-map_base <- function(box = EXT, trails = TRUE, parks = parks_ext, tr = trails_ext) {
-  list(geom_sf(data = parks, fill = PAL$park, colour = PAL$park_line, linewidth = 0.25, inherit.aes = FALSE),
-       if (trails) geom_sf(data = tr, colour = PAL$trail, linewidth = 0.2, inherit.aes = FALSE),
+# the chosen parks as one outline, plus the map frame. Defaults match the
+# original heatmap (light grey fill, grey line); fill = NA for an outline only.
+boundary <- function(fill = PAL$area, colour = PAL$area_line, linewidth = 0.5, box = EXT, shape = outline) {
+  list(geom_sf(data = shape, fill = fill, colour = colour, linewidth = linewidth, inherit.aes = FALSE),
        coord_sf(crs = crs_projected, xlim = box[c(1, 3)], ylim = box[c(2, 4)], expand = FALSE, datum = NA))
 }
 theme_fig <- function(base = 11) {
   theme_void(base_size = base) +
     theme(plot.background = element_rect(fill = PAL$bg, colour = NA),
-          plot.title = element_text(face = "bold", colour = PAL$ink, size = rel(1.35), margin = margin(4, 0, 2, 0)),
-          plot.subtitle = element_text(colour = PAL$muted, margin = margin(0, 0, 6, 0)),
-          plot.caption = element_text(colour = PAL$muted, size = rel(0.75)),
-          plot.margin = margin(12, 12, 10, 12),
-          legend.text = element_text(colour = PAL$ink), legend.title = element_text(colour = PAL$muted))
+          plot.subtitle = element_text(colour = PAL$muted),
+          plot.margin = margin(6, 6, 6, 6))
 }
 
 # ------------------------------------------------------------------------------
@@ -197,36 +197,57 @@ first_run_pieces <- function() {
 # ------------------------------------------------------------------------------
 # OUTPUT HELPERS
 # ------------------------------------------------------------------------------
-save_png <- function(p, name, w_px = figures_size_px, h_px = w_px, dpi = 200) {
+# Sizes are in inches, as in the original ggsave() calls (10 x 10 maps, 12 x 6
+# top-10 grids), so text and line widths keep the same proportions.
+save_png <- function(p, name, w_in = 10, h_in = w_in, dpi = 300) {
   f <- file.path(dir_figures, name)
-  ggsave(f, p, width = w_px / dpi, height = h_px / dpi, dpi = dpi, bg = PAL$bg)
+  ggsave(f, p, width = w_in, height = h_in, dpi = dpi, bg = PAL$bg)
   message("  ", name)
   invisible(f)
 }
 
 anim_file <- function(name) file.path(dir_figures, paste0(name, ".", figures_anim_format))
+# gifski makes the cleanest GIFs, as in the original script; magick is the slow fallback
+has_gifski <- local({ warned <- FALSE; function() {
+  ok <- requireNamespace("gifski", quietly = TRUE)
+  if (!ok && !warned) { message('gifski is not installed: install.packages("gifski") for faster, cleaner GIFs'); warned <<- TRUE }
+  ok
+} })
 
-# gganimate objects: mp4 via av, gif via gifski when installed (else magick)
-save_anim <- function(anim, name, nframes, fps = 30, end_pause = fps * 2, w_px = figures_size_px, h_px = w_px) {
-  f <- anim_file(name)
+# Animations keep the original canvas: gganimate's default 480 px at 72 dpi
+# (6.7 in), drawn at `px` pixels, so they look the same, only sharper.
+ANIM_IN <- 480 / 72
+anim_size <- function(px = figures_size_px, canvas_in = ANIM_IN) list(px = px, res = px / canvas_in)
+
+# gganimate objects: gif via gifski (install.packages("gifski"); magick if it is missing), mp4 via av
+save_anim <- function(anim, name, nframes = 200, fps = 20, end_pause = 0, px = figures_size_px, canvas_in = ANIM_IN,
+                      aspect = 1) {                                     # aspect = height / width
+  f <- anim_file(name); sz <- anim_size(px, canvas_in)
   r <- if (figures_anim_format == "mp4") gganimate::av_renderer(f) else
-    if (requireNamespace("gifski", quietly = TRUE)) gganimate::gifski_renderer(f) else gganimate::magick_renderer()
-  a <- suppressMessages(suppressWarnings(gganimate::animate(anim, nframes = nframes, fps = fps, end_pause = end_pause, width = w_px, height = h_px,
-                          res = 200, bg = PAL$bg, renderer = r)))
+    if (has_gifski()) gganimate::gifski_renderer(f) else gganimate::magick_renderer()
+  a <- suppressMessages(suppressWarnings(gganimate::animate(anim, nframes = nframes, fps = fps, end_pause = end_pause,
+                                                            width = sz$px, height = round(sz$px * aspect), res = sz$res, bg = PAL$bg, renderer = r)))
   if (inherits(a, "magick-image")) magick::image_write(a, f)
   message("  ", basename(f))
   invisible(f)
 }
 
-# PNG frames drawn by a loop -> one video or gif
-encode_frames <- function(files, name, fps = 30) {
+# one frame of a loop-drawn animation
+save_frame <- function(p, file, px = figures_size_px, canvas_in = ANIM_IN) {
+  suppressWarnings(ggsave(file, p, width = canvas_in, height = canvas_in, dpi = px / canvas_in, bg = PAL$bg))
+  file
+}
+
+# PNG frames drawn by a loop -> one gif or video
+encode_frames <- function(files, name, fps = 20) {
   f <- anim_file(name)
   if (figures_anim_format == "mp4") {
     av::av_encode_video(files, f, framerate = fps, verbose = FALSE)
-  } else if (requireNamespace("gifski", quietly = TRUE)) {
-    gifski::gifski(files, f, width = figures_size_px, height = figures_size_px, delay = 1 / fps, progress = FALSE)
+  } else if (has_gifski()) {
+    d <- tryCatch(dim(png::readPNG(files[1])), error = function(e) rep(figures_size_px, 2))
+    gifski::gifski(files, f, width = d[2], height = d[1], delay = 1 / fps, progress = FALSE)
   } else {
-    magick::image_write(magick::image_animate(magick::image_scale(magick::image_read(files), "720"), fps = min(fps, 25)), f)
+    magick::image_write(magick::image_animate(magick::image_read(files), delay = round(100 / fps), optimize = TRUE), f)
   }
   message("  ", basename(f))
   invisible(f)

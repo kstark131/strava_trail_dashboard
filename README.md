@@ -296,36 +296,55 @@ writes, so run them after `03_match_runs_to_trails.R`. Both use
 | setting | what it does |
 | --- | --- |
 | `figures_parks` | park names from `parks.rds`; defaults to `focus_parks`, empty = all parks. A misspelt name stops with suggestions |
-| `figures_title` | "" = built from the park names |
+| `figures_title` | "" = "Focus parks", the park names, or "All parks" |
 | `figures_year` | the year to show; `NA` = everything downloaded |
-| `figures_zoom_to_runs` | frame the maps on where you ran rather than the whole area |
-| `figures_animations`, `figures_anim_format` | turn animations off, or write GIF instead of MP4 |
-| `figures_3d` | rayshader figures (needs rayshader and elevatr; untested) |
+| `figures_zoom_to_runs` | `FALSE` (default) frames the maps on the parks, as the city boundary did; `TRUE` on where you ran |
+| `figures_animations`, `figures_anim_format` | turn animations off; GIF (default) or MP4 |
+| `figures_size_px` | animation width in pixels (800) |
+| `figures_3d` | rayshader figures (needs rayshader, elevatr and raster; untested here) |
 
-The city boundary file is gone: the area is now the parks you pick.
-`privacy_zones` (moved to its own PRIVACY section) now also drops GPS points
-near home from every figure, so set it before you share any.
+The figures keep the look of the original Berkeley script: white background,
+`theme_void()`, Strava orange, short titles, GIFs at 20 fps. The outline of
+the chosen parks, merged into one shape, stands where the city boundary was.
+Maps are saved at the original 10 x 10 in (top-10 grids 12 x 6 in) at 300 dpi.
+Animations keep gganimate's original canvas (480 px at 72 dpi) and are drawn
+at `figures_size_px`, so they look the same but sharper. GIFs use gifski, as before
+(`install.packages("gifski")`); without it they fall back to magick, which is slower. `privacy_zones` (its own PRIVACY section) drops
+GPS points near home from every figure, so set it before you share any.
 
-**04** writes `map_1_heatmap.png`, `map_2_grade.png`, `map_3_altitude.png`,
-`map_4_top10_longest.png`, `map_5_top10_climbs.png` and the animations
-`anim_elapsed` and `anim_proportional`. Grade and altitude use only
-full-resolution streams. Top-10 runs are drawn whole, each scaled to its tile.
-Elevation is in feet.
+**04** writes the original set:
 
-**05** writes, to `figures/`:
+| file | title / look |
+| --- | --- |
+| `map_1_heatmap.png` | "<parks> Activity Density": grey area, thin orange lines |
+| `map_2_grade.jpg` | "The Pain Map: Gradient Analysis": cyan-white-red, grades past ±20% left out |
+| `map_3_altitude.png` | "Elevation Profile: <parks>": turbo colours, in feet |
+| `map_4_top10_longest.png` | the 10 longest runs, "#1: 25.9 mi", each filling its panel |
+| `map_5_top10_climbs.png` | "The Sufferfest: Top 10 Climbs", dark red |
+| `anim_elapsed.gif` | every run from a common start, "Elapsed: N mins" |
+| `anim_proportional.gif` | every run finishing together, purple, "Progress: N%" |
+| `anim_sequential.gif` | every run in date order, 100 s apart, 800 px at 15 fps |
+| `<parks>_3d_density.png`, `<parks>_3d_climbs.png` | with `figures_3d`: run-count hexes, and terrain cut to the parks with the 10 biggest climbs |
 
-- `yir_trails_filling`: the trail network filling in day by day. Trails you
-  had run before the year are pale green, new ones flash orange and settle to
-  green, and the subtitle counts the share run and new trail miles.
+Grade and altitude use only full-resolution streams; the top 10 use Strava's
+own distance and climb, among runs in the chosen parks. `anim_sequential` is
+drawn frame by frame, since `transition_reveal()` draws straight lines across
+the map when given a year of runs.
+
+**05** writes, in the same style:
+
+- `yir_trails_filling`: the trail network filling in day by day. New trail
+  shows dark red for two weeks, then orange; trail run before the period is
+  dark grey and trail not run yet light grey.
 - `yir_completion_by_park.png` and `yir_completion_race`: share of each park's
-  trails run through the year, for the parks where you ran the most new trail.
+  trails run through the period, for the parks where you ran the most new trail.
 - `yir_new_vs_repeat.png`: miles by month, split into new trail and the rest.
-- `yir_replay`: every run of the year drawn in order.
-- `yir_heatmap_by_month`: the heatmap building month by month.
+- `yir_heatmap_by_month`: the heatmap building month by month, the current
+  month in dark red.
 - `yir_parks.png`: one tile per park, with the share run and what changed.
-- `yir_calendar.png`: every day of the year, coloured by miles, with circles
-  on days you ran new trail.
-- `yir_poster.png`: the year's totals on one page, sized for a phone.
+- `yir_calendar.png`: every day of the year (or the last 365 days with
+  `figures_year <- NA`), coloured by miles, with circles on days you ran new trail.
+- `yir_poster.png`: the totals on one page, sized for a phone.
 
 Completion uses your exclusions and leaves minor sections out, the same as
 the app's defaults. Expect a few minutes per animation; with
