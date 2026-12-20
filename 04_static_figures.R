@@ -149,11 +149,14 @@ if (figures_animations) {
 # (rayvertex). This must be set before rgl loads, so it is set here, before
 # library(rayshader). It works the same on every system.
 if (figures_3d) {
-  for (p in c("rayshader", "elevatr")) if (!requireNamespace(p, quietly = TRUE)) stop('install.packages("', p, '") for figures_3d')
+  # find.package() checks installation without loading (requireNamespace() would load rgl)
+  for (p in c("rayshader", "elevatr")) if (!length(find.package(p, quiet = TRUE))) stop('install.packages("', p, '") for figures_3d')
   if (packageVersion("rayshader") < "1.0.0")
     stop("figures_3d needs rayshader 1.0.0 or newer to render without OpenGL (you have ", packageVersion("rayshader"), "). ",
          'Update with install.packages("rayshader") or remotes::install_github("tylermorganwall/rayshader").')
-  options(rgl.useNULL = TRUE)
+  options(rgl.useNULL = TRUE)                          # also set in figures_common.R; must come before rgl loads
+  if (isNamespaceLoaded("rgl") && !grepl("useNULL", getLoadedDLLs()[["rgl"]][["path"]], fixed = TRUE))
+    message("rgl was already loaded with OpenGL in this R session. If the 3D step fails, restart R and run 04 again.")
   library(rayshader)
   message("3D renders (software rendered, no OpenGL window)")
   stem <- gsub("[^a-z0-9]+", "_", tolower(fig_title))

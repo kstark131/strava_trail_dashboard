@@ -16,6 +16,10 @@
 #                run, after exclusions and minor sections, as in the app
 # plus save_png(), save_anim() / encode_frames() and upload_figures().
 
+# rgl (used by rayshader for figures_3d) must be told before it first loads to
+# use its build without OpenGL, which macOS Tahoe no longer supports. Set here,
+# before any package loads, so nothing can load rgl the other way first.
+options(rgl.useNULL = TRUE)
 suppressPackageStartupMessages({
   library(sf); library(dplyr); library(tidyr); library(ggplot2)
 })
