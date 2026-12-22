@@ -16,6 +16,7 @@
 #   map_5_top10_climbs.png     The Sufferfest: Top 10 Climbs
 #   anim_elapsed               every run from a common start ("Elapsed: N mins")
 #   anim_proportional          every run finishing together ("Progress: N%")
+#   anim_time_of_day           every run at the time of day it happened, as if in one day
 #   anim_sequential            every run, one after another, in date order
 #   <title>_3d_density.png, <title>_3d_climbs.png   with figures_3d (rayshader 1.0+, no OpenGL needed)
 #
@@ -114,6 +115,8 @@ if (figures_animations) {
     transition_reveal(progress) +
     labs(title = "Progress: {round(frame_along * 100)}%")
   out <- c(out, save_anim(anim_prop, "anim_proportional", nframes = 200, fps = 20))
+
+  out <- c(out, time_of_day_anim(thin, EXT, "anim_time_of_day", fig_title))
 
   # Sequential: each run drawn in turn, 100 s apart, as before. Drawn frame by
   # frame because transition_reveal() cuts corners across the map when it is

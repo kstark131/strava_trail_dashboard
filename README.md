@@ -336,6 +336,7 @@ GPS points near home from every figure.
 | `map_5_top10_climbs.png` | "The Sufferfest: Top 10 Climbs", dark red |
 | `anim_elapsed.gif` | every run from a common start, "Elapsed: N mins" |
 | `anim_proportional.gif` | every run finishing together, purple, "Progress: N%" |
+| `anim_time_of_day.gif` | every run at the time of day it happened, as if the whole year were one day |
 | `anim_sequential.gif` | every run in date order, 100 s apart, 800 px at 15 fps |
 | `<parks>_3d_density.png`, `<parks>_3d_climbs.png` | with `figures_3d`: run-count hexes, and terrain cut to the parks with the 10 biggest climbs |
 
@@ -366,6 +367,9 @@ the map when given a year of runs.
 - `all_replay`: the year run by run. The current run is dark red, then joins
   the orange ones; the title keeps the date, runs and miles so far.
 - `all_elapsed`: every run from a common start.
+- `all_time_of_day`: every run at the local time it happened, as if the whole
+  year were one day. Dots are runs in progress; the strip below counts how many
+  were out at each time.
 - `all_by_month`: the heatmap building month by month.
 
 The box only decides what is too far away; the map then closes in on the runs

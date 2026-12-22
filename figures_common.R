@@ -108,6 +108,7 @@ split_pieces <- function(p) {
 }
 track_full <- split_pieces(pts)
 
+run_end   <- tapply(pts$time, pts$activity_id, max)
 run_start <- tapply(pts$time, pts$activity_id, min)      # so "elapsed" counts from the start, on the map or not
 rm(pts)
 
@@ -241,8 +242,9 @@ save_anim <- function(anim, name, nframes = 200, fps = 20, end_pause = 0, px = f
 }
 
 # one frame of a loop-drawn animation
-save_frame <- function(p, file, px = figures_size_px, canvas_in = ANIM_IN) {
-  suppressWarnings(ggsave(file, p, width = canvas_in, height = canvas_in, dpi = px / canvas_in, bg = PAL$bg))
+save_frame <- function(p, file, px = figures_size_px, canvas_in = ANIM_IN, aspect = 1) {   # aspect = height / width
+  h_in <- 2 * round(px * aspect / 2) * canvas_in / px                   # an even number of pixels, which mp4 needs
+  suppressWarnings(ggsave(file, p, width = canvas_in, height = h_in, dpi = px / canvas_in, bg = PAL$bg))
   file
 }
 
@@ -273,6 +275,63 @@ encode_frames <- function(files, name, fps = 20) {
   }
   message("  ", basename(f))
   invisible(f)
+}
+
+# Every run at the time of day it happened, as if the whole period were one day.
+# A dot marks each run in progress, its last few minutes are dark red, and the
+# finished parts stay as faint orange lines. The strip under the map shows how
+# many runs were out at each time. The day starts at 3 am, so a late run that
+# passes midnight stays in one piece.
+time_of_day_anim <- function(d, box, name, title, tail_min = 12, n_frames = 300) {
+  if (!"start_date_local" %in% names(acts)) { message("  ", name, " skipped: no start times in activities.rds"); return(character(0)) }
+  a <- acts %>% filter(id %in% d$activity_id)
+  st <- if (inherits(a$start_date_local, "POSIXt")) format(a$start_date_local, "%H:%M:%S") else substr(a$start_date_local, 12, 19)
+  hms <- suppressWarnings(vapply(strsplit(st, ":"), function(v) sum(as.numeric(v)[1:3] * c(3600, 60, 1)), 0))
+  id <- as.character(a$id)
+  runs <- data.frame(id = id, start = ifelse(hms < 3 * 3600, hms + 86400, hms), t0 = as.numeric(run_start[id]),
+                     span = as.numeric(run_end[id] - run_start[id]))
+  # runs drawn from a summary line have point numbers instead of seconds: spread them over the run's elapsed time
+  secs <- if ("elapsed_time" %in% names(a)) as.numeric(a$elapsed_time) else rep(NA_real_, nrow(a))
+  summ <- id %in% as.character(unique(d$activity_id[d$source != "stream"])) & !is.na(secs)
+  runs$dur <- ifelse(summ, secs, runs$span)
+  runs <- filter(runs, !is.na(start), span > 0) %>% mutate(end = start + dur)
+  if (!nrow(runs)) return(character(0))
+  k <- match(as.character(d$activity_id), runs$id)
+  d <- d %>% mutate(clock = runs$start[k] + (time - runs$t0[k]) * runs$dur[k] / runs$span[k]) %>%
+    filter(!is.na(clock)) %>% arrange(piece, clock)
+
+  from <- floor(min(runs$start) / 1800) * 1800
+  to   <- min(max(runs$end) + tail_min * 60, from + 86400)
+  at   <- seq(from, to, length.out = n_frames)
+  clock_txt <- function(s, f = "%I:%M %p") sub("^0", "", format(as.POSIXct(s %% 86400, origin = "1970-01-01", tz = "UTC"), f))
+  grid <- data.frame(t = seq(from, to, by = 300))
+  grid$n <- vapply(grid$t, function(t) sum(runs$start <= t & runs$end > t), 0L)
+  hrs <- seq(ceiling(from / 7200) * 7200, to, by = 7200)
+  map <- map_base(box, px = figures_size_px); names_on <- map_labels(box)
+  strip <- ggplot(grid, aes(t, n)) + geom_area(fill = "gray85") +
+    scale_x_continuous(breaks = hrs, labels = function(x) tolower(clock_txt(x, "%I %p")), limits = c(from, to), expand = c(0, 0)) +
+    scale_y_continuous(limits = c(0, max(grid$n, 1) * 1.05), expand = c(0, 0)) +
+    theme_void(base_size = 11) + theme(axis.text.x = element_text(size = 7, colour = PAL$muted, margin = margin(t = 2)),
+                                       plot.margin = margin(2, 6, 4, 6))
+  tmp <- file.path(tempdir(), name); unlink(tmp, recursive = TRUE); dir.create(tmp)
+  files <- vapply(seq_along(at), function(i) {
+    t <- at[i]
+    seen  <- filter(d, clock <= t)
+    out_now <- runs$id[runs$start <= t & runs$end > t]
+    heads <- seen %>% filter(as.character(activity_id) %in% out_now) %>% group_by(activity_id) %>%
+      slice_max(clock, n = 1, with_ties = FALSE) %>% ungroup() %>%
+      filter(clock > t - 2 * tail_min * 60)                             # no dot for a run that has left the map
+    p <- ggplot(mapping = aes(x, y, group = piece)) + map +
+      geom_path(data = seen, colour = PAL$run, linewidth = 0.3, alpha = 0.45) +
+      geom_path(data = filter(seen, clock > t - tail_min * 60), colour = PAL$climb, linewidth = 0.7, alpha = 0.9, lineend = "round") +
+      geom_point(data = heads, colour = PAL$climb, size = 1) + names_on + theme_fig() +
+      labs(title = clock_txt(t), subtitle = sprintf("%s   \u00b7   %d of %d runs started, %d out now", title,
+                                                     sum(runs$start <= t), nrow(runs), length(out_now)))
+    s <- strip + geom_area(data = filter(grid, t <= at[i]), fill = PAL$run) +
+      geom_vline(xintercept = t, colour = PAL$climb, linewidth = 0.5)
+    save_frame(patchwork::wrap_plots(p, s, ncol = 1, heights = c(10, 1)), file.path(tmp, sprintf("f%04d.png", i)), aspect = 1.15)
+  }, "")
+  encode_frames(c(files, rep(files[length(files)], 40)), name, fps = 20)
 }
 
 upload_figures <- function(files, folder = "Strava_R_outputs") {

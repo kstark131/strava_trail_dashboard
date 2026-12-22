@@ -9,6 +9,7 @@
 #   all_2_by_month.png      one small map per month
 #   all_replay              animation: the year run by run, with the date, runs and miles so far
 #   all_elapsed             animation: every run from a common start
+#   all_time_of_day         animation: every run at the time of day it happened, as if in one day
 #   all_by_month            animation: the heatmap building month by month
 #
 # A run counts when it starts in the box. The map closes in on the runs that
@@ -103,6 +104,8 @@ if (figures_animations) {
   out <- c(out, encode_frames(c(files, rep(files[length(files)], 40)), "all_replay", fps = 20))
 
   out <- c(out, elapsed_anim(thin, BOX, "all_elapsed"))
+
+  out <- c(out, time_of_day_anim(thin, BOX, "all_time_of_day", all_runs_title))
 
   files <- vapply(seq_along(months), function(k) {
     upto <- near_acts$date < seq(months[k], by = "month", length.out = 2)[2]
