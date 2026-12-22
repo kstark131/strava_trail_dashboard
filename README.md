@@ -8,9 +8,11 @@ An R port of the trail dashboard, split into scripts you can change one at a tim
 02a_fetch_osm.R                   optional: trails and parks from OpenStreetMap instead of your own layers
 02_prepare_trails.R               trail and park layers -> segments, sample nodes, park assignment
 03_match_runs_to_trails.R         nearest-run distance per node, miles run per park, app bundle
-figures_common.R                  shared setup for 04 and 05: area, period, tracks, completion by date
+figures_common.R                  shared setup for 04, 05 and 06: area, period, tracks, completion by date
+figures_basemap.R                 shaded relief, water, parks, place names and scale bar under the maps
 04_static_figures.R               heatmap, grade and altitude maps, top-10 runs, two animations (optional)
 05_year_in_review.R               year in review: trails filling in, completion by park, poster (optional)
+06_all_runs.R                    every run in the Bay Area: heatmap, months, replay (optional)
 90_export_json_for_html_dashboard.R  writes strava_Run.json for the Python/HTML version (optional)
 app/app.R                         the Shiny dashboard
 app/route_suggest.R               route suggestions (sourced by app.R)
@@ -288,8 +290,8 @@ name ("Unnamed trail"). The app credits OpenStreetMap when this source is used.
 
 ## Figures and the year in review, December 2026
 
-`04_static_figures.R` and `05_year_in_review.R` are optional and read what 03
-writes, so run them after `03_match_runs_to_trails.R`. Both use
+`04_static_figures.R`, `05_year_in_review.R` and `06_all_runs.R` are optional and read what 03
+writes, so run them after `03_match_runs_to_trails.R`. All use
 `figures_common.R`, and everything you set is in the FIGURES section of
 `00_config.R`:
 
@@ -297,26 +299,37 @@ writes, so run them after `03_match_runs_to_trails.R`. Both use
 | --- | --- |
 | `figures_parks` | park names from `parks.rds`; defaults to `focus_parks`, empty = all parks. A misspelt name stops with suggestions |
 | `figures_title` | "" = "Focus parks", the park names, or "All parks" |
+| `figures_basemap` | `"relief"` (default): shaded hills, water, parks, trails, place names, scale bar. `"plain"`: white with the parks and trails only |
+| `all_runs_area` | for 06: runs that start inside this box count. `"bay"` (default), `"inner"`, `"east_bay"`, or your own box |
 | `figures_year` | the year to show; `NA` = everything downloaded |
 | `figures_zoom_to_runs` | `FALSE` (default) frames the maps on the parks, as the city boundary did; `TRUE` on where you ran |
 | `figures_animations`, `figures_anim_format` | turn animations off; GIF (default) or MP4 |
 | `figures_size_px` | animation width in pixels (800) |
 | `figures_3d` | rayshader figures (needs rayshader 1.0 or newer and elevatr). Rendered without an OpenGL window, so it works on macOS Tahoe, where rgl can't open one |
 
-The figures keep the look of the original Berkeley script: white background,
+The maps in 04 and 05 are framed on the chosen parks and show **every run in
+that frame**, in a park or not; trail completion still counts only those parks'
+trails. That includes streets near home, so set `privacy_zones` before you
+share any figure.
+
+The relief is made from public elevation tiles (Terrain Tiles on AWS, no key),
+downloaded once to `data/terrain/`; it needs `install.packages("terra")`.
+Without terra or a connection the maps are drawn plain.
+
+The figures keep the look of the original Berkeley script: white page,
 `theme_void()`, Strava orange, short titles, GIFs at 20 fps. The outline of
 the chosen parks, merged into one shape, stands where the city boundary was.
 Maps are saved at the original 10 x 10 in (top-10 grids 12 x 6 in) at 300 dpi.
 Animations keep gganimate's original canvas (480 px at 72 dpi) and are drawn
 at `figures_size_px`, so they look the same but sharper. GIFs use gifski, as before
 (`install.packages("gifski")`); without it they fall back to magick, which is slower. `privacy_zones` (its own PRIVACY section) drops
-GPS points near home from every figure, so set it before you share any.
+GPS points near home from every figure.
 
 **04** writes the original set:
 
 | file | title / look |
 | --- | --- |
-| `map_1_heatmap.png` | "<parks> Activity Density": grey area, thin orange lines |
+| `map_1_heatmap.png` | "<parks> Activity Density": every run on the map, thin orange lines |
 | `map_2_grade.jpg` | "The Pain Map: Gradient Analysis": cyan-white-red, grades past ±20% left out |
 | `map_3_altitude.png` | "Elevation Profile: <parks>": turbo colours, in feet |
 | `map_4_top10_longest.png` | the 10 longest runs, "#1: 25.9 mi", each filling its panel |
@@ -327,7 +340,7 @@ GPS points near home from every figure, so set it before you share any.
 | `<parks>_3d_density.png`, `<parks>_3d_climbs.png` | with `figures_3d`: run-count hexes, and terrain cut to the parks with the 10 biggest climbs |
 
 Grade and altitude use only full-resolution streams; the top 10 use Strava's
-own distance and climb, among runs in the chosen parks. `anim_sequential` is
+own distance and climb, among the runs on the map. `anim_sequential` is
 drawn frame by frame, since `transition_reveal()` draws straight lines across
 the map when given a year of runs.
 
@@ -335,7 +348,7 @@ the map when given a year of runs.
 
 - `yir_trails_filling`: the trail network filling in day by day. New trail
   shows dark red for two weeks, then orange; trail run before the period is
-  dark grey and trail not run yet light grey.
+  dark grey and trail not run yet white. Runs off the trails are faint orange.
 - `yir_completion_by_park.png` and `yir_completion_race`: share of each park's
   trails run through the period, for the parks where you ran the most new trail.
 - `yir_new_vs_repeat.png`: miles by month, split into new trail and the rest.
@@ -345,6 +358,19 @@ the map when given a year of runs.
 - `yir_calendar.png`: every day of the year (or the last 365 days with
   `figures_year <- NA`), coloured by miles, with circles on days you ran new trail.
 - `yir_poster.png`: the totals on one page, sized for a phone.
+
+**06** covers every run that starts inside `all_runs_area`:
+
+- `all_1_heatmap.png`: all of them on one map.
+- `all_2_by_month.png`: one small map per month, with runs and miles.
+- `all_replay`: the year run by run. The current run is dark red, then joins
+  the orange ones; the title keeps the date, runs and miles so far.
+- `all_elapsed`: every run from a common start.
+- `all_by_month`: the heatmap building month by month.
+
+The box only decides what is too far away; the map then closes in on the runs
+that counted. 06 prints the runs it left out and the run that sets each edge of
+the map, so if one distant run makes the rest tiny, tighten the box.
 
 Completion uses your exclusions and leaves minor sections out, the same as
 the app's defaults. Expect a few minutes per animation; with

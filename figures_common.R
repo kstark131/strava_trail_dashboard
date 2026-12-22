@@ -1,5 +1,5 @@
 # ==============================================================================
-# SHARED SET-UP FOR 04_static_figures.R AND 05_year_in_review.R
+# SHARED SET-UP FOR 04_static_figures.R, 05_year_in_review.R AND 06_all_runs.R
 # ==============================================================================
 # Reads the pipeline's outputs and applies the FIGURES settings in 00_config.R:
 #   where:   figures_parks (park names from data/parks.rds; empty = every park)
@@ -7,11 +7,13 @@
 #   privacy: run points within privacy_radius_m of privacy_zones are dropped
 # and builds what the figures share:
 #   acts         activities in the period, Strava's own distance and climb
-#   track        run points inside the chosen parks (plus figures_buffer_m),
-#                projected, split into pieces at GPS gaps and privacy cuts
-#   track_full   the same runs without the park clip (for whole-run shapes)
-#   EXT          the map frame; boundary() draws the outline of the chosen parks
-#                (merged into one shape, where the city boundary used to be)
+#   EXT          the map frame around the chosen parks
+#   track        every run point inside that frame, in a park or not, projected
+#                and split into pieces at GPS gaps and privacy cuts
+#   track_full   whole runs, without the frame clip, for every run in the period
+#   map_base()   the relief basemap with the outline of the chosen parks (merged
+#                into one shape, where the city boundary used to be), place
+#                names and a scale bar
 #   nodes_fig    trail nodes in the chosen parks with the day each was first
 #                run, after exclusions and minor sections, as in the app
 # plus save_png(), save_anim() / encode_frames() and upload_figures().
@@ -60,7 +62,15 @@ fig_title <- if (nzchar(figures_title)) figures_title else if (!length(figures_p
 area_geom <- c(st_geometry(parks_all[parks_all$park %in% fig_parks, ]),
                st_buffer(st_geometry(trails_all[trails_all$park %in% setdiff(fig_parks, parks_all$park), ]), 50))
 area     <- st_union(area_geom)
-area_buf <- st_buffer(area, figures_buffer_m)
+
+# a box around `bb` (xmin, ymin, xmax, ymax) with width / height = aspect
+square_box <- function(bb, aspect = 1, pad = 0.04) {
+  bb <- unname(as.numeric(bb)); cx <- mean(bb[c(1, 3)]); cy <- mean(bb[c(2, 4)])
+  w <- (bb[3] - bb[1]) * (1 + 2 * pad); h <- (bb[4] - bb[2]) * (1 + 2 * pad)
+  if (w / h < aspect) w <- h * aspect else h <- w / aspect
+  c(xmin = cx - w / 2, ymin = cy - h / 2, xmax = cx + w / 2, ymax = cy + h / 2)
+}
+EXT <- square_box(st_bbox(area))
 
 # ------------------------------------------------------------------------------
 # WHEN
@@ -98,15 +108,25 @@ split_pieces <- function(p) {
 }
 track_full <- split_pieces(pts)
 
-bb <- st_bbox(area_buf)
-inb <- which(pts$x >= bb$xmin & pts$x <= bb$xmax & pts$y >= bb$ymin & pts$y <= bb$ymax)
-inside <- inb[lengths(st_intersects(st_as_sf(pts[inb, ], coords = c("x", "y"), crs = crs_projected), area_buf)) > 0]
-track <- split_pieces(pts[inside, ]) %>% group_by(piece) %>% filter(n() >= 2) %>% ungroup()
+run_start <- tapply(pts$time, pts$activity_id, min)      # so "elapsed" counts from the start, on the map or not
 rm(pts)
-acts$in_area <- acts$id %in% track$activity_id
-track_full <- filter(track_full, activity_id %in% track$activity_id)
-message(sprintf("%s, %s: %d runs (%d in the chosen parks), %s points in the parks",
-                fig_title, period_label, nrow(acts), sum(acts$in_area), format(nrow(track), big.mark = ",")))
+
+# Points in a map frame, plus a little margin so lines run off the edge of the
+# map instead of stopping short of it.
+in_box <- function(p, box, margin = 0.02) {
+  m <- (box[[3]] - box[[1]]) * margin
+  p %>% filter(x >= box[[1]] - m, x <= box[[3]] + m, y >= box[[2]] - m, y <= box[[4]] + m) %>%
+    split_pieces() %>% group_by(piece) %>% filter(n() >= 2) %>% ungroup()
+}
+if (figures_zoom_to_runs) {                            # frame on the runs inside the parks' own frame
+  z <- in_box(track_full, EXT, 0)
+  if (nrow(z)) EXT <- square_box(c(quantile(z$x, 0.001), quantile(z$y, 0.001), quantile(z$x, 0.999), quantile(z$y, 0.999)))
+  rm(z)
+}
+track <- in_box(track_full, EXT)
+acts$in_frame <- acts$id %in% track$activity_id
+message(sprintf("%s, %s: %d runs, %d of them on the map (%s points)", fig_title, period_label, nrow(acts),
+                sum(acts$in_frame), format(nrow(track), big.mark = ",")))
 
 # climb from the streams when the activity list has none (e.g. GPX imports)
 if (anyNA(acts$elev_ft)) {
@@ -124,32 +144,16 @@ thin_track <- function(p, step_m = 10) {
 }
 
 # ------------------------------------------------------------------------------
-# MAP FRAME AND BASE LAYERS
+# BASE LAYERS
 # ------------------------------------------------------------------------------
-# a box around `bb` (xmin, ymin, xmax, ymax) with width / height = aspect
-square_box <- function(bb, aspect = 1, pad = 0.04) {
-  bb <- unname(as.numeric(bb)); cx <- mean(bb[c(1, 3)]); cy <- mean(bb[c(2, 4)])
-  w <- (bb[3] - bb[1]) * (1 + 2 * pad); h <- (bb[4] - bb[2]) * (1 + 2 * pad)
-  if (w / h < aspect) w <- h * aspect else h <- w / aspect
-  c(xmin = cx - w / 2, ymin = cy - h / 2, xmax = cx + w / 2, ymax = cy + h / 2)
-}
-EXT <- if (figures_zoom_to_runs && nrow(track)) {
-  c(quantile(track$x, 0.001), quantile(track$y, 0.001), quantile(track$x, 0.999), quantile(track$y, 0.999))
-} else as.numeric(st_bbox(area))
-EXT <- square_box(EXT)
-
 clip_to <- function(x, box) {
   st_agr(x) <- "constant"
   suppressWarnings(st_intersection(x, st_as_sfc(st_bbox(box, crs = st_crs(crs_projected)))))
 }
 outline <- clip_to(st_sf(geometry = area), EXT)
 
-# the chosen parks as one outline, plus the map frame. Defaults match the
-# original heatmap (light grey fill, grey line); fill = NA for an outline only.
-boundary <- function(fill = PAL$area, colour = PAL$area_line, linewidth = 0.5, box = EXT, shape = outline) {
-  list(geom_sf(data = shape, fill = fill, colour = colour, linewidth = linewidth, inherit.aes = FALSE),
-       coord_sf(crs = crs_projected, xlim = box[c(1, 3)], ylim = box[c(2, 4)], expand = FALSE, datum = NA))
-}
+source("figures_basemap.R")                             # map_base()
+
 theme_fig <- function(base = 11) {
   theme_void(base_size = base) +
     theme(plot.background = element_rect(fill = PAL$bg, colour = NA),
@@ -240,6 +244,20 @@ save_anim <- function(anim, name, nframes = 200, fps = 20, end_pause = 0, px = f
 save_frame <- function(p, file, px = figures_size_px, canvas_in = ANIM_IN) {
   suppressWarnings(ggsave(file, p, width = canvas_in, height = canvas_in, dpi = px / canvas_in, bg = PAL$bg))
   file
+}
+
+# every run from a common start, with a dot at the head of each run
+elapsed_anim <- function(d, box, name) {
+  d <- d %>% mutate(elapsed_seconds = time - as.numeric(run_start[as.character(activity_id)]))
+  a <- ggplot(d, aes(x, y, group = piece)) +
+    map_base(box, px = figures_size_px) +
+    geom_path(alpha = 0.4, colour = PAL$run, linewidth = 0.5) +
+    geom_point(colour = PAL$climb, size = 0.7) +
+    map_labels(box) +
+    theme_fig() +
+    gganimate::transition_reveal(elapsed_seconds) +
+    labs(title = "Elapsed: {round(frame_along/60)} mins")
+  save_anim(a, name, nframes = 200, fps = 20)
 }
 
 # PNG frames drawn by a loop -> one gif or video

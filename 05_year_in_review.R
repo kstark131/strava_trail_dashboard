@@ -2,8 +2,8 @@
 # SCRIPT 5 (optional): YEAR IN REVIEW
 # ==============================================================================
 # Animations and images of the year (figures_year) in the parks you choose
-# (figures_parks), in the same look as 04: white, grey park outline, Strava
-# orange. Written to figures/ with a yir_ prefix:
+# (figures_parks), in the same look as 04: relief basemap, park outline, Strava
+# orange, and every run in the map frame. Written to figures/ with a yir_ prefix:
 #
 #   yir_trails_filling     animation: trail turns orange the day you first run it
 #   yir_completion_race    animation: % of each park's trails run, through the year
@@ -71,9 +71,11 @@ if (figures_animations) {
   days <- unique(c(days[seq(1, length(days), by = step)], end))
   fresh_days <- 14                                                     # new trail shows dark red this long
 
-  base <- ggplot() + boundary(fill = NA, colour = "black", linewidth = 0.3) + theme_fig() +
-    geom_sf(data = filter(fp, is.na(first_date) & !minor), colour = STATUS_COL[["not run"]], linewidth = STATUS_LW[["not run"]]) +
-    geom_sf(data = filter(fp, minor), colour = STATUS_COL[["minor"]], linewidth = STATUS_LW[["minor"]]) +
+  thin <- thin_track(track, 15)
+  open_col <- if (basemap_on) "white" else STATUS_COL[["not run"]]     # light grey would vanish on the relief
+  base <- ggplot() + map_base(px = figures_size_px, trails = FALSE) + theme_fig() +
+    geom_sf(data = filter(fp, is.na(first_date) & !minor), colour = open_col, linewidth = STATUS_LW[["not run"]] + 0.1) +
+    geom_sf(data = filter(fp, minor), colour = open_col, linewidth = STATUS_LW[["minor"]]) +
     geom_sf(data = filter(fp, !is.na(first_date) & first_date < start), colour = PAL$before, linewidth = STATUS_LW[["before"]])
   run_on <- filter(counted, when == "this year") %>% arrange(first_date) %>% mutate(cum = cumsum(len_m))
   tmp <- file.path(tempdir(), "yir_frames"); unlink(tmp, recursive = TRUE); dir.create(tmp)
@@ -81,10 +83,12 @@ if (figures_animations) {
     d <- days[k]
     done_m <- if (any(run_on$first_date <= d)) max(run_on$cum[run_on$first_date <= d]) else 0
     p <- base +
+      geom_path(data = filter(thin, date <= d), aes(x, y, group = piece), colour = PAL$run, linewidth = 0.25, alpha = 0.35) +   # every run, on trail or not
       geom_sf(data = filter(fp, !is.na(first_date), first_date >= start, first_date <= d - fresh_days),
               colour = PAL$new, linewidth = STATUS_LW[["this year"]]) +
       geom_sf(data = filter(fp, !is.na(first_date), first_date >= start, first_date > d - fresh_days, first_date <= d),
               colour = PAL$fresh, linewidth = 0.9) +
+      map_labels() + map_frame() +
       labs(title = sprintf("%s: %s", fig_title, format(d, "%b %d, %Y")),
            subtitle = sprintf("%s of trail run   \u00b7   %.1f new trail miles", pct_txt(pct_start + done_m / total_m), done_m / MI))
     suppressMessages(save_frame(p, file.path(tmp, sprintf("f%04d.png", k))))
@@ -184,9 +188,10 @@ if (figures_animations) {
     hm %>% filter(month <= months[k]) %>% mutate(frame = k, current = month == months[k])))
   frame_labels <- format(months, "%B %Y")
   a <- ggplot(frames, aes(x, y, group = piece)) +
-    boundary() +
+    map_base(px = figures_size_px) +
     geom_path(data = ~ filter(.x, !current), colour = PAL$run, linewidth = 0.2, alpha = 0.5) +
     geom_path(data = ~ filter(.x, current), colour = PAL$climb, linewidth = 0.4, alpha = 0.9) +
+    map_labels() +
     labs(title = paste(fig_title, "Activity Density: {frame_labels[as.integer(current_frame)]}")) +
     theme_fig() +
     gganimate::transition_manual(frame)
@@ -278,8 +283,9 @@ p_notes <- ggplot() +
   scale_x_continuous(limits = c(0, 1), expand = c(0.04, 0)) + scale_y_continuous(limits = c(0.4, length(notes) + 0.6)) +
   theme_void()
 p_map <- ggplot(thin_track(track, 10), aes(x, y, group = piece)) +
-  boundary() +
-  geom_path(colour = PAL$run, linewidth = 0.2, alpha = 0.5) +
+  map_base(px = 900) +
+  geom_path(colour = PAL$run, linewidth = 0.25, alpha = 0.6) +
+  map_labels(text_size = 2, places = FALSE) +
   theme_void()
 p_poster <- (p_nums / p_notes / p_map) + plot_layout(heights = c(1.15, 0.45, 1.4)) +
   plot_annotation(title = if (is.na(figures_year)) "On the Trails" else sprintf("%s on the Trails", period_label),

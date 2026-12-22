@@ -22,4 +22,5 @@ source("03_match_runs_to_trails.R")
 
  source("04_static_figures.R")                   # optional figures, set up in the FIGURES section of 00_config.R
  source("05_year_in_review.R")
+ source("06_all_runs.R")                         # every run in the Bay Area
 shiny::runApp("app")

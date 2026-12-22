@@ -3,8 +3,11 @@
 # ==============================================================================
 # The figures from the original Berkeley script, with the same look, for the
 # parks and period set under FIGURES in 00_config.R (figures_parks,
-# figures_year). The outline of the chosen parks, merged into one shape, takes
-# the place of the city boundary. Everything is written to figures/:
+# figures_year). The maps are framed on the chosen parks and show every run in
+# that frame, in a park or not, over the relief basemap (figures_basemap). The
+# outline of the parks, merged into one shape, takes the place of the city
+# boundary. 06_all_runs.R does the same for the whole Bay Area. Everything is
+# written to figures/:
 #
 #   map_1_heatmap.png          Activity Density
 #   map_2_grade.jpg            The Pain Map: Gradient Analysis
@@ -30,8 +33,9 @@ out <- character(0)
 message("Static maps")
 
 p_all <- ggplot(track, aes(x, y, group = piece)) +
-  boundary(fill = "gray95", colour = "gray80", linewidth = 0.5) +
-  geom_path(colour = PAL$run, linewidth = 0.2, alpha = 0.5) +
+  map_base() +
+  geom_path(colour = PAL$run, linewidth = 0.3, alpha = 0.6) +
+  map_labels() +
   theme_fig() +
   labs(title = paste(fig_title, "Activity Density"))
 out <- c(out, save_png(p_all, "map_1_heatmap.png"))
@@ -41,26 +45,28 @@ if (nrow(streamed)) {
   p_grade <- streamed %>%
     filter(grade_smooth > -20 & grade_smooth < 20) %>%
     ggplot(aes(x, y, group = piece, colour = grade_smooth)) +
-    boundary(fill = "grey90", colour = "gray20", linewidth = 0.5) +
+    map_base(dim = 0.72) +
     geom_path(linewidth = 0.5) +
     scale_colour_gradient2(low = "cyan", mid = "white", high = "red", midpoint = 0, name = "Grade %") +
+    map_labels() +
     theme_fig() +
     labs(title = "The Pain Map: Gradient Analysis")
   out <- c(out, save_png(p_grade, "map_2_grade.jpg"))
 
   p_elev <- ggplot(streamed, aes(x, y, group = piece, colour = altitude * FT)) +
-    boundary(fill = NA, colour = "black", linewidth = 0.5) +
+    map_base() +
     geom_path(linewidth = 0.5, alpha = 0.6) +
     scale_colour_viridis_c(option = "turbo", name = "Elev (ft)") +
+    map_labels() +
     theme_fig() +
     labs(title = paste("Elevation Profile:", fig_title))
   out <- c(out, save_png(p_elev, "map_3_altitude.png"))
 }
 
-# top 10 by Strava's distance and climb among runs in the chosen parks, drawn
+# top 10 by Strava's distance and climb among the runs on the map, drawn
 # whole, each filling its own panel (free scales) as before
 top_runs <- function(by) {
-  top <- acts %>% filter(in_area) %>% arrange(desc(.data[[by]])) %>% slice_head(n = 10) %>% mutate(rank = row_number())
+  top <- acts %>% filter(in_frame) %>% arrange(desc(.data[[by]])) %>% slice_head(n = 10) %>% mutate(rank = row_number())
   track_full %>% filter(activity_id %in% top$id) %>%
     left_join(select(top, id, rank, distance_mi, elev_ft), by = c("activity_id" = "id"))
 }
@@ -94,21 +100,16 @@ if (figures_animations) {
   message("Animations (", figures_anim_format, ")")
   thin <- thin_track(track, 10)                        # a point every 10 m is plenty, and renders far faster
 
-  data_elapsed <- thin %>% group_by(activity_id) %>% mutate(elapsed_seconds = time - min(time)) %>% ungroup()
-  anim_elapsed <- ggplot(data_elapsed, aes(x, y, group = piece)) +
-    boundary(fill = NA, colour = "black", linewidth = 0.5) +
-    geom_path(alpha = 0.3, colour = PAL$run, linewidth = 0.5) +
-    theme_fig() +
-    transition_reveal(elapsed_seconds) +
-    labs(title = "Elapsed: {round(frame_along/60)} mins")
-  out <- c(out, save_anim(anim_elapsed, "anim_elapsed", nframes = 200, fps = 20))
+  base_anim <- map_base(px = figures_size_px)
+  out <- c(out, elapsed_anim(thin, EXT, "anim_elapsed"))
 
   data_prop <- thin %>% group_by(activity_id) %>%
     mutate(total_dur = max(time) - min(time), progress = ifelse(total_dur == 0, 0, (time - min(time)) / total_dur)) %>%
     ungroup()
   anim_prop <- ggplot(data_prop, aes(x, y, group = piece)) +
-    boundary(fill = NA, colour = "black", linewidth = 0.5) +
-    geom_path(alpha = 0.3, colour = PAL$purple, linewidth = 0.5) +
+    base_anim +
+    geom_path(alpha = 0.4, colour = PAL$purple, linewidth = 0.5) +
+    map_labels() +
     theme_fig() +
     transition_reveal(progress) +
     labs(title = "Progress: {round(frame_along * 100)}%")
@@ -117,7 +118,7 @@ if (figures_animations) {
   # Sequential: each run drawn in turn, 100 s apart, as before. Drawn frame by
   # frame because transition_reveal() cuts corners across the map when it is
   # given a year of runs at once.
-  order_ids <- acts %>% filter(in_area) %>%
+  order_ids <- acts %>% filter(in_frame) %>%
     arrange(date, if ("start_date_local" %in% names(.)) start_date_local else id) %>% pull(id)
   run_len <- thin %>% group_by(activity_id) %>% summarise(d = max(time) - min(time)) %>% slice(match(order_ids, activity_id))
   run_len$start_offset <- c(0, cumsum(run_len$d + 100))[seq_len(nrow(run_len))]
@@ -127,12 +128,12 @@ if (figures_animations) {
     arrange(piece, pseudo_time)
   seq_frames <- 400
   at <- seq(min(seq_data$pseudo_time), max(seq_data$pseudo_time), length.out = seq_frames)
-  base <- ggplot() + boundary(fill = NA, colour = "gray10", linewidth = 0.5) + theme_fig()
+  base <- ggplot() + base_anim + theme_fig()
   tmp <- file.path(tempdir(), "anim_sequential"); unlink(tmp, recursive = TRUE); dir.create(tmp)
   sz <- 800; canvas <- 800 / 72                         # the original was 800 x 800 px at 72 dpi
   files <- vapply(seq_along(at), function(k) {
     p <- base + geom_path(data = filter(seq_data, pseudo_time <= at[k]), aes(x, y, group = piece),
-                          colour = PAL$run, linewidth = 0.5, lineend = "round")
+                          colour = PAL$run, linewidth = 0.5, lineend = "round") + map_labels()
     save_frame(p, file.path(tmp, sprintf("f%04d.png", k)), px = sz, canvas_in = canvas)
   }, "")
   out <- c(out, encode_frames(files, "anim_sequential", fps = 15))
