@@ -12,15 +12,15 @@
 
 library(sf)
 library(dplyr)
-library(purrr)
 library(stringr)
 
 source("00_config.R")
 sf_use_s2(FALSE)   # planar operations; everything is projected
 
 # ------------------------------------------------------------------------------
-# helpers
+# HELPERS
 # ------------------------------------------------------------------------------
+# The first filled-in value among several fields, "" where all are blank
 first_nonempty <- function(df, fields) {
   fields <- intersect(fields, names(df))
   out <- rep("", nrow(df))
@@ -31,9 +31,11 @@ first_nonempty <- function(df, fields) {
   }
   out
 }
+# A field as text, or a default when the layer does not have it
 col_or <- function(df, field, default = "") {
   if (field %in% names(df)) str_squish(coalesce(as.character(df[[field]]), default)) else rep(default, nrow(df))
 }
+# "Tilden Regional Park" and "Tilden" become the same key
 norm_name <- function(x) {
   x <- tolower(x)
   x <- gsub("&", "and", x, fixed = TRUE)
@@ -51,9 +53,9 @@ parks_raw <- st_read(path_parks, quiet = TRUE) %>%
 
 # land held but not open to the public (EBRPD "Landbank"), kept apart before
 # parks are unioned by name, since one park can have open and landbanked parts
-park_status_raw <- col_or(parks_raw, park_status_field)
-closed_land <- if (nzchar(park_closed_status)) parks_raw[park_status_raw %in% park_closed_status, ] else parks_raw[0, ]
-open_land   <- parks_raw[!park_status_raw %in% park_closed_status, ]
+is_closed   <- nzchar(park_closed_status) & col_or(parks_raw, park_status_field) %in% park_closed_status
+closed_land <- parks_raw[is_closed, ]
+open_land   <- parks_raw[!is_closed, ]
 
 parks <- parks_raw %>%
   mutate(park   = col_or(parks_raw, park_name_field),
@@ -119,8 +121,6 @@ nodes <- st_sf(trail_id = trails$trail_id, geometry = node_geom) %>%
   mutate(node_i = row_number(), n_nodes = n()) %>%
   ungroup()
 
-got <- as.integer(table(factor(nodes$trail_id, levels = trails$trail_id)))
-if (!all(got == n_nodes)) warning(sum(got != n_nodes), " segments returned a different node count than requested")
 message(nrow(nodes), " nodes")
 
 # ------------------------------------------------------------------------------
@@ -144,8 +144,7 @@ park_lookup <- setNames(parks$park, norm_name(parks$park))
 
 trails <- trails %>%
   left_join(spatial, by = "trail_id") %>%
-  mutate(park_name_match = map_chr(name, ~ {
-           k <- norm_name(.x); if (k %in% names(park_lookup)) park_lookup[[k]] else NA_character_ }),
+  mutate(park_name_match = unname(park_lookup[norm_name(name)]),
          park = case_when(
            park_attr %in% parks$park       ~ park_attr,
            !is.na(park_spatial)            ~ park_spatial,
@@ -155,8 +154,8 @@ trails <- trails %>%
   select(trail_id, uid, park, name, type, access, surface, notes, length_m, is_service, park_attr)
 
 # segments whose middle lies on closed land and not on open land
-in_closed <- if (nrow(closed_land)) lengths(st_intersects(mid_nodes, st_union(closed_land))) > 0 else rep(FALSE, nrow(mid_nodes))
-in_open   <- lengths(st_intersects(mid_nodes, st_union(open_land))) > 0
+in_closed <- lengths(st_intersects(mid_nodes, closed_land)) > 0
+in_open   <- lengths(st_intersects(mid_nodes, open_land)) > 0
 trails$in_closed_land <- (in_closed & !in_open)[match(trails$trail_id, mid_nodes$trail_id)]
 
 message(sum(trails$park == "Outside park boundaries"), " segments outside any park boundary, ",

@@ -26,7 +26,7 @@
 # (and listed on your profile page, connect.posit.cloud/<account>). Turning
 # public access off needs a paid plan.
 #
-# What is uploaded: app/app.R, route_suggest.R, exclusions.R, offline_export.R, minor.R, your saved
+# What is uploaded: app.R and its helper scripts in app/, your saved
 # exclusions.geojson, and app/data/app_data.rds, a trimmed copy of the data
 # (no run names or dates, run tracks cut around privacy_zones). Your Strava
 # secret, token, streams and GPX files stay on this machine.
@@ -40,29 +40,19 @@ library(sf)
 source("00_config.R")
 sf_use_s2(FALSE)
 
-if (!requireNamespace("shinymanager", quietly = TRUE)) stop('install.packages("shinymanager") first: the hosted app needs it for the login')
-if (deploy_upload) {
-  if (!requireNamespace("rsconnect", quietly = TRUE)) stop('install.packages("rsconnect") first')
-  if (!exists("connectCloudUser", envir = asNamespace("rsconnect"))) stop("Update rsconnect: this version cannot publish to Connect Cloud")
-  if (!nrow(rsconnect::accounts())) stop("Connect your account first: rsconnect::connectCloudUser()")
-}
-
 D <- readRDS(file.path(dir_data, "app_data.rds"))
 
 # --- privacy: no run names or dates, and no track near home ---------------------
 D$activities <- NULL                                   # names and dates; the app only needs the totals
 runs <- st_transform(D$runs_ll, crs_projected)
 if (length(privacy_zones)) {
-  zones <- st_union(st_buffer(st_transform(st_sfc(lapply(privacy_zones, st_point), crs = 4326), crs_projected),
-                              privacy_radius_m))
-  runs <- suppressWarnings(st_difference(runs, zones))
-  runs <- runs[!st_is_empty(runs), ]
-  message(length(privacy_zones), " privacy zone(s) of ", privacy_radius_m, " m cut from the run tracks")
+  homes <- st_transform(st_sfc(lapply(privacy_zones, st_point), crs = 4326), crs_projected)
+  runs  <- st_difference(runs, st_union(st_buffer(homes, privacy_radius_m)))
+  runs  <- runs[!st_is_empty(runs), ]
 } else {
   message("No privacy_zones set in 00_config.R: run tracks near home will be visible online.")
 }
-if (deploy_run_simplify_m > 0) runs <- st_simplify(runs, dTolerance = deploy_run_simplify_m)
-D$runs_ll <- st_transform(runs, 4326)
+D$runs_ll <- st_transform(st_simplify(runs, dTolerance = deploy_run_simplify_m), 4326)
 
 # Marks the hosted copy: it then requires a login and offers Download instead
 # of Save for exclusions (files the app writes do not survive a restart there).

@@ -3,8 +3,9 @@
 # ==============================================================================
 # Writes one KML per focus park (focus_parks in 00_config.R) with the trails you
 # have not run yet, plus one file with all of them, to exports/ (git-ignored).
-# With focus_parks empty it writes every park plus an all-parks file. Open them on your phone in Organic Maps to
-# see them with no signal: AirDrop, email or a cloud drive gets them there.
+# With focus_parks empty it writes every park plus an all-parks file. Send them
+# to your phone (AirDrop, email, cloud drive) and open them in Organic Maps to
+# see them with no signal.
 # The app's "Offline map for your phone" panel does the same for one park at a
 # time, with whatever settings are on screen.
 #
@@ -42,11 +43,7 @@ mn <- find_minor(coverage_pieces_at(D$node_dist, D$trails_proj, default_match_m,
 pieces <- coverage_pieces_at(D$node_dist, D$trails_proj, default_match_m) %>% filter(trail_id %in% scope$trail_id) %>%
   mutate(minor = mn$reason[match(pid, mn$pid)])
 parks <- setdiff(sort(unique(scope$park)), "Outside park boundaries")
-if (length(export_parks)) {
-  bad <- setdiff(export_parks, parks)
-  if (length(bad)) warning("No trails to export for: ", paste(bad, collapse = ", "), call. = FALSE)
-  parks <- intersect(export_parks, parks)
-}
+if (length(export_parks)) parks <- intersect(export_parks, parks)
 # the combined file: "" = every park, one line per park; otherwise one line per trail
 all_label <- if (length(export_parks)) focus_title else ""
 

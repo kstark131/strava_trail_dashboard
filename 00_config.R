@@ -169,38 +169,32 @@ focus_parks <- c("Huckleberry",
 focus_title <- "Focus parks"                 # how the set is named in file names and titles
 
 # --- FIGURES (04_static_figures.R, 05_year_in_review.R, 06_all_runs.R) ------------------
-# Where, for 04 and 05: park names as they appear in the app's park list
-# (data/parks.rds after 02_prepare_trails.R). Empty = every park. The maps are
-# framed on these parks and show every run in the frame, in a park or not;
-# trail completion counts only these parks' trails.
-# Your wider list, for when you want more parks in the figures:
-# figures_parks <- c("Anthony Chabot", "Claremont Canyon", "Huckleberry", "Lake Chabot",
-#                    "Reinhardt Redwood", "Roberts", "Sibley", "Tilden",
-#                    "Tilden (Botanic Garden)", "Tilden (Nature Area)", "Wildcat Canyon")
-figures_parks       <- focus_parks           # or e.g. c("Tilden", "Sibley"); character(0) = every park
-figures_title       <- ""                    # name used in titles; "" = focus_title, the park names, or "All parks"
-figures_zoom_to_runs <- FALSE                # TRUE: frame maps on where you ran, not the whole set of parks
-# Where, for 06 (every run in the Bay Area). A run counts when it STARTS inside
-# this box (degrees), so trips further away are left out. The map then closes in
-# on the runs that counted. 06 prints what it left out and which runs set the
-# edges of the map, so you can tighten the box if one far run makes the rest tiny.
-all_runs_area <- "bay"                       # "bay", "inner" or "east_bay" below, or your own c(xmin =, ymin =, xmax =, ymax =)
+# 04 and 05: the maps are framed on these parks and show every run in the frame.
+# character(0) = every park. A wider set to try:
+# c("Anthony Chabot", "Claremont Canyon", "Huckleberry", "Lake Chabot", "Reinhardt Redwood", "Roberts",
+#   "Sibley", "Tilden", "Tilden (Botanic Garden)", "Tilden (Nature Area)", "Wildcat Canyon")
+figures_parks <- focus_parks
+figures_title <- focus_title                 # the name used in titles
+
+# 06: runs that START inside this box (degrees) count, so far-away trips are left out.
+all_runs_area  <- "bay"                      # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
+all_runs_title <- "Bay Area"
 all_runs_areas <- list(
   bay      = c(xmin = -123.10, ymin = 36.95, xmax = -121.45, ymax = 38.60),   # about the nine counties
-  inner    = c(xmin = -122.65, ymin = 37.40, xmax = -121.85, ymax = 38.10),   # SF, Marin headlands, Oakland to Mt Diablo, Peninsula to Redwood City
+  inner    = c(xmin = -122.65, ymin = 37.40, xmax = -121.85, ymax = 38.10),   # SF, south Marin, Mt Diablo, Redwood City
   east_bay = c(xmin = -122.42, ymin = 37.65, xmax = -121.88, ymax = 38.03))   # Richmond to Hayward, out to Mt Diablo
-all_runs_title <- "Bay Area"
-# What is under the runs: "relief" = shaded hills, water, parks, place names and
-# a scale bar (elevation tiles are downloaded once to data/terrain/, needs the
-# terra package); "plain" = white with the parks and trails only.
-figures_basemap  <- "relief"
-# When: one calendar year, or NA for everything downloaded (see filter_start_date)
-figures_year        <- NA
+
+# Look
+figures_style       <- "night"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
+relief_exaggeration <- 3                     # how steep the hills look: 1 = true shape, 3 = dramatic, 5 = extreme
+figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
+
 # Output
-figures_animations  <- T                  # the slow part; FALSE for static images only
-figures_anim_format <- "gif"                 # "gif" as before, or "mp4" (smaller, for phones and social)
-figures_size_px     <- 800                   # animations are this many pixels wide (images are 10 in at 300 dpi)
-figures_3d          <- F                 # 04 only: needs rayshader (1.0+) + elevatr; no OpenGL window, so it works on macOS Tahoe
+figures_year        <- NA                    # one calendar year, or NA for everything downloaded
+figures_animations  <- TRUE                  # FALSE = still images only
+figures_anim_format <- "gif"                 # "gif", or "mp4" for much smaller files
+figures_size_px     <- 800                   # width of the animations
+figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
 upload_to_gdrive <- FALSE      # 04_static_figures.R, 05_year_in_review.R and 06_all_runs.R

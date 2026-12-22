@@ -24,13 +24,6 @@ trails     <- readRDS(file.path(dir_data, "trails.rds"))
 nodes      <- readRDS(file.path(dir_data, "nodes.rds"))
 parks      <- readRDS(file.path(dir_data, "parks.rds"))
 
-if (!"source" %in% names(streams)) streams$source <- "stream"
-src <- streams %>% distinct(activity_id, source) %>% count(source)
-message("Activities by track source: ", paste0(src$source, " = ", src$n, collapse = ", "))
-if (any(src$source == "summary")) {
-  message("  'summary' tracks are simplified polylines and match poorly. See 01_download.R.")
-}
-
 # ------------------------------------------------------------------------------
 # 1. RUN TRACKS AS LINES (in metres), split at GPS gaps
 # ------------------------------------------------------------------------------
@@ -52,9 +45,6 @@ track <- track %>%
   filter(any(x >= bb["xmin"] - 5000 & x <= bb["xmax"] + 5000 & y >= bb["ymin"] - 5000 & y <= bb["ymax"] + 5000)) %>%
   ungroup()
 
-message("Median spacing between track points: ", round(median(track$step, na.rm = TRUE), 1),
-        " m (full-resolution running tracks are 1 to 5 m)")
-
 pieces <- track %>%
   group_by(activity_id, piece) %>%
   filter(n() >= 2) %>%
@@ -73,7 +63,6 @@ message(length(unique(run_lines$activity_id)), " activities in the study area")
 run_dense <- st_segmentize(run_lines, dfMaxLength = run_densify_m)
 run_pts   <- st_cast(run_dense, "POINT", warn = FALSE)      # keeps activity_id per point
 run_xy    <- st_coordinates(run_pts)
-message(nrow(run_xy), " densified run points")
 
 # ------------------------------------------------------------------------------
 # 3. NEAREST RUN DISTANCE FOR EVERY NODE
@@ -86,67 +75,56 @@ node_dist <- nodes %>%
   mutate(dist_m = pmin(nn$nn.dists[, 1], max_node_dist_m))
 
 # ------------------------------------------------------------------------------
-# 3b. THE DAY EACH NODE WAS FIRST RUN (for the year-in-review animations)
+# 4. THE DAY EACH NODE WAS FIRST RUN (for the year in review)
 # ------------------------------------------------------------------------------
-# Day by day in date order: each day's run points are searched only for nodes
-# not yet run that lie near that day's tracks, and a node takes the first day
-# a point came within default_match_m. Exact to the day; only nodes ever run
-# get a row. Also records which activity it was.
+# Goes through the days in order. A node gets the first day a run came within
+# default_match_m of it, and which run that was. Nodes never run get no row.
 run_date <- activities$date[match(run_pts$activity_id, activities$id)]
 node_first <- tibble(trail_id = nodes$trail_id, node_i = nodes$node_i,
                      first_date = as.Date(NA), first_activity = NA_character_)
 todo <- node_dist$dist_m <= default_match_m                       # nodes that will ever be run
 for (d in sort(unique(run_date))) {
-  on_day <- which(run_date == d)
-  bx <- apply(run_xy[on_day, 1:2, drop = FALSE], 2, range)
-  cand <- which(todo & node_xy[, 1] >= bx[1, 1] - default_match_m & node_xy[, 1] <= bx[2, 1] + default_match_m &
-                       node_xy[, 2] >= bx[1, 2] - default_match_m & node_xy[, 2] <= bx[2, 2] + default_match_m)
-  if (!length(cand)) next
-  nd <- RANN::nn2(run_xy[on_day, 1:2, drop = FALSE], node_xy[cand, , drop = FALSE], k = 1)
-  hit <- nd$nn.dists[, 1] <= default_match_m
-  node_first$first_date[cand[hit]] <- as.Date(d, origin = "1970-01-01")
-  node_first$first_activity[cand[hit]] <- run_pts$activity_id[on_day[nd$nn.idx[hit, 1]]]
-  todo[cand[hit]] <- FALSE
+  waiting <- which(todo)
+  if (!length(waiting)) break
+  on_day  <- which(run_date == d)
+  nearest <- RANN::nn2(run_xy[on_day, ], node_xy[waiting, , drop = FALSE], k = 1)
+  hit     <- nearest$nn.dists[, 1] <= default_match_m
+  node_first$first_date[waiting[hit]]     <- as.Date(d, origin = "1970-01-01")
+  node_first$first_activity[waiting[hit]] <- run_pts$activity_id[on_day[nearest$nn.idx[hit, 1]]]
+  todo[waiting[hit]] <- FALSE
 }
 node_first <- filter(node_first, !is.na(first_date))
-message(sprintf("First-run dates for %d nodes, %s to %s", nrow(node_first),
-                format(min(node_first$first_date)), format(max(node_first$first_date))))
 
 # quick look at the default threshold
 cov <- node_dist %>% group_by(trail_id) %>% summarise(frac = mean(dist_m <= default_match_m), .groups = "drop") %>%
-  inner_join(st_drop_geometry(trails), by = "trail_id")
+  inner_join(st_drop_geometry(trails), by = "trail_id") %>%
+  filter(!is_service)
+run_miles   <- sum(cov$frac * cov$length_m) / 1609.344
+trail_miles <- sum(cov$length_m) / 1609.344
 message(sprintf("At %d m: %.1f of %.1f trail miles run (%.1f%%), service roads excluded",
-                as.integer(default_match_m),
-                sum(cov$frac * cov$length_m * !cov$is_service) / 1609.344,
-                sum(cov$length_m * !cov$is_service) / 1609.344,
-                100 * sum(cov$frac * cov$length_m * !cov$is_service) / sum(cov$length_m * !cov$is_service)))
+                as.integer(default_match_m), run_miles, trail_miles, 100 * run_miles / trail_miles))
 
 # ------------------------------------------------------------------------------
-# 4. MILES RUN INSIDE EACH PARK
+# 5. MILES RUN INSIDE EACH PARK
 # ------------------------------------------------------------------------------
 # Counted from the densified points (one every run_densify_m), which is accurate
 # to a few metres per run and far faster than st_intersection on 600+ lines.
+min_points <- ceiling(100 / run_densify_m)                      # a run counts with at least 100 m in the park
 hits <- st_intersects(parks, run_pts)
 park_runs <- tibble(
   park   = parks$park,
   run_mi = lengths(hits) * run_densify_m / 1609.344,
-  n_runs = map_int(hits, ~ {
-    if (!length(.x)) return(0L)
-    tab <- table(run_pts$activity_id[.x])
-    as.integer(sum(tab * run_densify_m >= 100))            # at least 100 m inside the park
-  }),
-  run_ids = map(hits, ~ names(which(table(run_pts$activity_id[.x]) * run_densify_m >= 100)))
-)
+  run_ids = map(hits, ~ names(which(table(run_pts$activity_id[.x]) >= min_points)))
+) %>%
+  mutate(n_runs = lengths(run_ids), .before = run_ids)
 
 # ------------------------------------------------------------------------------
-# 5. BUNDLE FOR THE APP (lat/lon for leaflet, metres kept for line splitting)
+# 6. BUNDLE FOR THE APP (lat/lon for leaflet, metres kept for line splitting)
 # ------------------------------------------------------------------------------
 # The map layer is simplified by run_display_simplify_m (1 m by default) only to
-# keep leaflet responsive. Matching above used the unsimplified tracks. The old
-# version used 3 m here.
-runs_ll <- run_lines
-if (run_display_simplify_m > 0) runs_ll <- st_simplify(runs_ll, dTolerance = run_display_simplify_m)
-runs_ll <- runs_ll %>%
+# keep leaflet responsive. Matching above used the unsimplified tracks.
+runs_ll <- run_lines %>%
+  st_simplify(dTolerance = run_display_simplify_m) %>%
   st_transform(crs_global) %>%
   left_join(activities %>% select(id, run_name = name, date, distance_km = distance, distance_mi),
             by = c("activity_id" = "id"))
