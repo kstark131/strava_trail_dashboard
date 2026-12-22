@@ -55,7 +55,7 @@ crs_projected <- 26910  # NAD83 / UTM zone 10N, metres. All distance work happen
 target_activities <- c("Run")            # e.g. c("Run", "Hike", "Walk")
 # Dates must be quoted strings. Unquoted, 2025-11-15 is arithmetic (= 1999) and
 # R reads it as a date in 1975, so the filter silently did nothing.
-filter_start_date <- "2025-11-15"        # "" = no limit
+filter_start_date <- "2026-01-01"        # "" = no limit
 filter_end_date   <- ""                  # "" = today
 min_distance_km   <- 0.5                 # drops accidental recordings
 ignore_keywords   <- c("treadmill", "indoor")
@@ -163,7 +163,7 @@ focus_parks <- c("Huckleberry",
                  "Roberts",
                  "Sibley",
                  "Tilden",
-                 "Tilden (Botanic Garden)",
+                 
                  "Tilden (Nature Area)",
                  "Wildcat Canyon")
 focus_title <- "Focus parks"                 # how the set is named in file names and titles
@@ -177,7 +177,7 @@ figures_parks <- focus_parks
 figures_title <- focus_title                 # the name used in titles
 
 # 06: runs that START inside this box (degrees) count, so far-away trips are left out.
-all_runs_area  <- "bay"                      # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
+all_runs_area  <- "inner"                      # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
 all_runs_title <- "Bay Area"
 all_runs_areas <- list(
   bay      = c(xmin = -123.10, ymin = 36.95, xmax = -121.45, ymax = 38.60),   # about the nine counties
@@ -185,16 +185,16 @@ all_runs_areas <- list(
   east_bay = c(xmin = -122.42, ymin = 37.65, xmax = -121.88, ymax = 38.03))   # Richmond to Hayward, out to Mt Diablo
 
 # Look
-figures_style       <- "night"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
+figures_style       <- "bronze"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
 relief_exaggeration <- 3                     # how steep the hills look: 1 = true shape, 3 = dramatic, 5 = extreme
 figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
 # Output
 figures_year        <- NA                    # one calendar year, or NA for everything downloaded
 figures_animations  <- TRUE                  # FALSE = still images only
-figures_anim_format <- "gif"                 # "gif", or "mp4" for much smaller files
+figures_anim_format <- "mp4"                 # "gif", or "mp4" for much smaller files
 figures_size_px     <- 800                   # width of the animations
-figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
+figures_3d          <- F                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
 upload_to_gdrive <- FALSE      # 04_static_figures.R, 05_year_in_review.R and 06_all_runs.R
