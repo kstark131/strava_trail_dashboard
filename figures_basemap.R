@@ -132,7 +132,7 @@ scale_bar <- function(box) {
   miles <- c(0.25, 0.5, 1, 2, 5, 10, 20, 50)
   miles <- miles[which.min(abs(log(miles * MI / (width / 6))))]
   x <- box[["xmin"]] + 0.035 * width; y <- box[["ymin"]] + 0.03 * width
-  list(x = x, xend = x + miles * MI, y = y, label = paste(miles, ifelse(miles == 1, "mile", "miles")), gap = 0.02 * width)
+  list(x = x, xend = x + miles * MI, y = y, label = paste(miles, "mi"), gap = 0.02 * width)
 }
 
 # Peaks and towns for orientation; ft is blank for towns

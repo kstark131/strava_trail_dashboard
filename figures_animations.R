@@ -58,7 +58,7 @@ map_picture <- function(box) {
   png::readPNG(file, native = TRUE)
 }
 
-# draw(i) adds the lines of frame i; title and subtitle hold one text per frame;
+# draw(i) adds the lines of frame i; title (left) and subtitle (right) hold one text per frame;
 # strip(i) draws an optional chart under the map.
 animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, fps = FPS, hold = 2) {
   n <- length(title)
@@ -67,7 +67,7 @@ animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, fps
   bar <- scale_bar(box)
   names <- places_in(box)
   files <- frame_files(name, n)
-  heights <- c(title = 0.085, map = 1, if (!is.null(strip)) c(strip = 0.115))
+  heights <- c(title = 0.06, map = 1, if (!is.null(strip)) c(strip = 0.115))
   height_px <- 2 * round(figures_size_px * sum(heights) / 2)          # mp4 needs an even number
 
   draw_frame <- function(i) {
@@ -76,8 +76,8 @@ animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, fps
     par(mar = c(0, 0, 0, 0), xaxs = "i", yaxs = "i", cex = 1, col.axis = PAL$muted)
 
     plot.new(); plot.window(0:1, 0:1)
-    text(0.012, 0.68, title[i], adj = 0, cex = 1.15, col = PAL$ink)
-    text(0.012, 0.24, subtitle[i], adj = 0, cex = 0.75, col = PAL$muted)
+    text(0.012, 0.5, title[i], adj = 0, cex = 1.15, col = PAL$ink)
+    text(0.988, 0.5, subtitle[i], adj = 1, cex = 0.85, col = PAL$muted)
 
     plot.new(); plot.window(box[c(1, 3)], box[c(2, 4)])
     rasterImage(background, box[1], box[2], box[3], box[4])
@@ -115,7 +115,7 @@ commas <- function(x) format(round(x), big.mark = ",", trim = TRUE)
 # ------------------------------------------------------------------------------
 anim_elapsed <- function(points, box, name, n = 200) {
   at <- seq(0, max(points$elapsed), length.out = n)
-  animate_map(name, box, title = sprintf("Elapsed: %.0f mins", at / 60), draw = function(i) {
+  animate_map(name, box, title = sprintf("%.0f min", at / 60), draw = function(i) {
     so_far <- points[points$elapsed <= at[i], ]
     draw_runs(so_far, PAL$run, 0.5, 1.2)
     draw_dots(last_points(so_far))
@@ -125,7 +125,7 @@ anim_elapsed <- function(points, box, name, n = 200) {
 anim_proportional <- function(points, box, name, n = 200) {
   points <- points %>% group_by(activity_id) %>% mutate(progress = elapsed / max(elapsed)) %>% ungroup()
   at <- seq(0, 1, length.out = n)
-  animate_map(name, box, title = sprintf("Progress: %.0f%%", 100 * at), draw = function(i)
+  animate_map(name, box, title = sprintf("%.0f%%", 100 * at), draw = function(i)
     draw_runs(points[points$progress <= at[i], ], PAL$alt, 0.5, 1.2))
 }
 
@@ -142,7 +142,7 @@ anim_replay <- function(points, box, name, n = 400) {
 
   animate_map(name, box,
               title = format(runs$date, "%B %d, %Y")[run],
-              subtitle = sprintf("%d runs  \u00b7  %s miles", run, commas(cumsum(runs$distance_mi)[run])),
+              subtitle = paste(commas(cumsum(runs$distance_mi)[run]), "miles"),
               draw = function(i) {
                 draw_runs(points[points$run < run[i], ], PAL$run, 0.55)
                 draw_runs(points[points$run == run[i] & points$share <= share[i], ], PAL$hot, 1, 2.2)
@@ -158,7 +158,7 @@ anim_by_month <- function(points, box, name) {
 
   animate_map(name, box, fps = 1,
               title = format(months, "%B %Y"),
-              subtitle = sprintf("%d runs  \u00b7  %s miles", so_far, commas(cumsum(runs$distance_mi)[so_far])),
+              subtitle = paste(commas(cumsum(runs$distance_mi)[so_far]), "miles"),
               draw = function(i) {
                 draw_runs(points[points$month < months[i], ], PAL$run, 0.55)
                 draw_runs(points[points$month == months[i], ], PAL$hot, 0.9, 1.4)
@@ -167,7 +167,7 @@ anim_by_month <- function(points, box, name) {
 
 # The whole period as if it were one day. The last few minutes of each run in
 # progress are highlighted; the strip counts how many runs were out at each time.
-anim_time_of_day <- function(points, box, name, title = figures_title, n = 300, tail_min = 12) {
+anim_time_of_day <- function(points, box, name, n = 300, tail_min = 12) {
   day <- 24 * 3600
   runs <- acts %>%
     filter(id %in% points$activity_id) %>%
@@ -187,13 +187,12 @@ anim_time_of_day <- function(points, box, name, title = figures_title, n = 300, 
   at <- seq(floor(min(runs$start) / 1800) * 1800, max(runs$end) + tail_min * 60, length.out = n)
   as_clock <- function(s, pattern) sub("^0", "", format(as.POSIXct(s %% day, origin = "1970-01-01", tz = "UTC"), pattern))
   out_at <- function(t) vapply(t, function(s) sum(runs$start <= s & runs$end > s), 0)
-  started_at <- function(t) vapply(t, function(s) sum(runs$start <= s), 0)
   out_now <- out_at(at)
   hours <- seq(ceiling(at[1] / 7200 + 0.2) * 7200, at[n] - 1200, by = 7200)
 
   animate_map(name, box,
               title = as_clock(at, "%I:%M %p"),
-              subtitle = sprintf("%s  \u00b7  %d of %d runs started, %d out now", title, started_at(at), nrow(runs), out_now),
+              subtitle = paste(out_now, "running"),
               draw = function(i) {
                 so_far <- points[points$clock <= at[i], ]
                 recent <- so_far[so_far$clock > at[i] - tail_min * 60, ]

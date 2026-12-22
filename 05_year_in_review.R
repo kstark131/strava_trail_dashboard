@@ -96,8 +96,8 @@ anim_trails_filling <- function(runs) {
   days <- seq(start, period_end, length.out = 200)
   new_by <- vapply(days, function(d) sum(counted$miles[counted$status == "this year" & counted$first_date <= d]), 0)
   animate_map("yir_trails_filling", EXT,
-              title = paste0(figures_title, ": ", format(days, "%b %d, %Y")),
-              subtitle = sprintf("%s of trail run  \u00b7  %.1f new trail miles", percent((before_mi + new_by) / total_mi), new_by),
+              title = format(days, "%B %d, %Y"),
+              subtitle = paste(percent((before_mi + new_by) / total_mi), "of trails"),
               draw = function(i) {
                 done <- run_now$first_date <= days[i]
                 draw_runs(runs[runs$date <= days[i], ], PAL$run, 0.3, 0.7)            # every run, on trail or not
@@ -148,8 +148,7 @@ race_plot <- function(until) {
     scale_x_date(date_labels = "%b", date_breaks = "1 month", limits = c(start, period_end), expand = c(0.01, 0)) +
     scale_y_continuous(labels = percent, limits = c(0, 1.1 * max(race$pct)), expand = c(0, 0)) +
     coord_cartesian(clip = "off") +
-    labs(title = sprintf("%s: Trail Completion, %s", figures_title, period_label), x = NULL, y = NULL,
-         subtitle = "Share of each park's trails run at least once") +
+    labs(title = "Trails completed", x = NULL, y = NULL) +
     theme_chart + theme(plot.margin = margin(14, 190, 10, 14))
 }
 save_png(race_plot(period_end), "yir_completion_by_park.png", width = 9, height = 6)
@@ -171,16 +170,15 @@ by_month <- full_join(acts %>% group_by(month = month_of(date)) %>% summarise(ru
 
 save_png(by_month %>%
            pivot_longer(c(other, new)) %>%
-           mutate(name = factor(name, c("other", "new"), c("Everything else", "Trail you'd never run"))) %>%
+           mutate(name = factor(name, c("other", "new"), c("Repeat", "New trail"))) %>%
            ggplot(aes(month, value, fill = name)) +
            geom_col(width = 24) +
-           geom_text(data = filter(by_month, new >= 0.1), aes(month, run, label = sprintf("%.1f new", new)), inherit.aes = FALSE,
+           geom_text(data = filter(by_month, new >= 0.1), aes(month, run, label = sprintf("%.1f", new)), inherit.aes = FALSE,
                      vjust = -0.5, size = 3, colour = PAL$run) +
            scale_fill_manual(values = c(PAL$not_run, PAL$run), name = NULL) +
-           scale_x_date(date_labels = "%b", date_breaks = "1 month") +
+           scale_x_date(date_labels = "%b", breaks = unique(by_month$month)) +
            scale_y_continuous(expand = expansion(c(0, 0.12))) +
-           labs(title = sprintf("%s: Miles by Month, %s", figures_title, period_label), x = NULL, y = "miles",
-                subtitle = sprintf("%.0f of %.0f miles were on trail you'd never run before", new_mi, sum(by_month$run))) +
+           labs(title = "Miles by month", x = NULL, y = NULL) +
            theme_chart + theme(legend.position = "top", legend.justification = "left"),
          "yir_new_vs_repeat.png", width = 9, height = 6)
 
@@ -200,14 +198,13 @@ park_map <- function(name) {
     scale_colour_manual(values = line_colours, guide = "none") +
     scale_linewidth_manual(values = line_widths, guide = "none") +
     map_frame(square_box(st_bbox(lines))) +
-    labs(title = name, subtitle = sprintf("%s run (was %s)  \u00b7  %.1f new mi", percent(p$pct_end), percent(p$pct_start), p$new)) +
+    labs(title = name, subtitle = percent(p$pct_end)) +
     theme_map(9) + theme(plot.title = element_text(face = "bold"))
 }
 shown <- head(active_parks, 12)
 columns <- min(4, length(shown))
 save_png(wrap_plots(lapply(shown, park_map), ncol = columns) +
-           plot_annotation(title = sprintf("%s: Park by Park, %s", figures_title, period_label),
-                           subtitle = "Orange: first run this year   Bright: run before   Dim: not run yet", theme = theme_map(13)),
+           plot_annotation(title = "New trail by park", theme = theme_map(13)),
          "yir_parks.png", width = 2.7 * columns, height = 2.8 * ceiling(length(shown) / columns) + 0.7)
 
 # ------------------------------------------------------------------------------
@@ -228,8 +225,7 @@ save_png(ggplot(calendar, aes(week, weekday)) +
            scale_fill_gradient(low = colorRampPalette(c(PAL$empty, PAL$run))(4)[2], high = PAL$run, na.value = PAL$empty) +
            scale_x_continuous(breaks = month_starts$week, labels = format(month_starts$date, "%b"), position = "top", expand = c(0.01, 0)) +
            coord_equal() +
-           labs(title = paste0(figures_title, ": Every Day"), x = NULL, y = NULL,
-                subtitle = sprintf("%d days with a run, %d with new trail (circled)", sum(!is.na(calendar$miles)), nrow(new_days))) +
+           labs(title = "Miles by day", subtitle = "Circles: new trail", x = NULL, y = NULL, fill = NULL) +
            theme_chart + theme(panel.grid.major.y = element_blank()),
          "yir_calendar.png", width = 10.8, height = 2.8)
 
@@ -238,19 +234,15 @@ save_png(ggplot(calendar, aes(week, weekday)) +
 # ------------------------------------------------------------------------------
 longest <- slice_max(acts, distance_mi, n = 1, with_ties = FALSE)
 climb   <- slice_max(acts, elev_ft, n = 1, with_ties = FALSE)
-busiest <- slice_max(by_month, run, n = 1, with_ties = FALSE)
 
 numbers <- tibble(
   value = c(commas(sum(acts$distance_mi)), nrow(acts), commas(sum(acts$elev_ft)),
             sprintf("%.1f", new_mi), percent((before_mi + new_mi) / total_mi), sum(parks$pct_end > 0)),
-  label = c("miles run", "runs", "feet climbed", "miles of new trail",
-            sprintf("of the trails run (%s at the start)", percent(before_mi / total_mi)), "parks with trail run"),
+  label = c("miles", "runs", "feet climbed", "new trail miles", "of trails", "parks"),
   x = rep(c(0.25, 0.75), 3), y = rep(c(0.84, 0.52, 0.20), each = 2))
 notes <- paste(sep = "\n",
-  sprintf("Longest run: %.1f mi, %s", longest$distance_mi, format(longest$date, "%b %d")),
-  sprintf("Biggest climb: %s ft, %s", commas(climb$elev_ft), format(climb$date, "%b %d")),
-  sprintf("Most new trail: %s, %.1f mi", parks$park[1], parks$new[1]),
-  sprintf("Biggest month: %s, %.0f mi", format(busiest$month, "%B"), busiest$run))
+  sprintf("Longest: %.1f mi, %s", longest$distance_mi, format(longest$date, "%b %d")),
+  sprintf("Biggest climb: %s ft, %s", commas(climb$elev_ft), format(climb$date, "%b %d")))
 
 numbers_panel <- ggplot(numbers, aes(x, y)) +
   geom_text(aes(y = y + 0.03, label = value), size = 10, fontface = "bold", colour = PAL$run) +
@@ -261,11 +253,11 @@ notes_panel <- ggplot() +
 map_panel <- ggplot(track, aes(x, y, group = piece)) +
   map_base(n = 900) + geom_path(colour = PAL$run, linewidth = 0.25, alpha = 0.65) + theme_void()
 
-save_png(numbers_panel / notes_panel / map_panel + plot_layout(heights = c(1.1, 0.45, 1.6)) +
-           plot_annotation(title = "On the Trails", subtitle = paste(figures_title, period_label, sep = ", "),
+save_png(numbers_panel / notes_panel / map_panel + plot_layout(heights = c(1.1, 0.25, 1.6)) +
+           plot_annotation(title = "On the Trails", subtitle = period_label,
                            theme = theme_map() + theme(plot.title = element_text(size = 26, face = "bold", hjust = 0.5),
                                                        plot.subtitle = element_text(size = 13, hjust = 0.5))),
-         "yir_poster.png", width = 5.4, height = 7.2)
+         "yir_poster.png", width = 5.4, height = 6.9)
 
 upload_figures()
 message("Done: ", length(out), " files in ", dir_figures)

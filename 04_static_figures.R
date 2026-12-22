@@ -4,11 +4,11 @@
 # Every run in the map frame around figures_parks, in a park or not. Settings
 # are under FIGURES in 00_config.R. Written to figures/:
 #
-#   map_1_heatmap.png         Activity Density
-#   map_2_grade.jpg           The Pain Map: Gradient Analysis
-#   map_3_altitude.png        Elevation Profile
+#   map_1_heatmap.png         every run
+#   map_2_grade.jpg           The Pain Map (grade)
+#   map_3_altitude.png        elevation
 #   map_4_top10_longest.png   the 10 longest runs
-#   map_5_top10_climbs.png    The Sufferfest: Top 10 Climbs
+#   map_5_top10_climbs.png    The Sufferfest (top 10 climbs)
 #   anim_elapsed, anim_proportional, anim_time_of_day, anim_sequential
 #   3d_density.png, 3d_climbs.png   (with figures_3d)
 
@@ -26,7 +26,7 @@ save_png(ggplot(track, aes(x, y, group = piece)) +
            base +
            geom_path(colour = PAL$run, linewidth = 0.3, alpha = 0.65) +
            labels + theme_map() +
-           labs(title = paste(figures_title, "Activity Density")),
+           labs(title = figures_title),
          "map_1_heatmap.png")
 
 # grade and altitude need full GPS streams
@@ -37,17 +37,17 @@ save_png(streamed %>%
            ggplot(aes(x, y, group = piece, colour = grade_smooth)) +
            base +
            geom_path(linewidth = 0.5) +
-           scale_colour_gradient2(low = "cyan", mid = PAL$flat_grade, high = "red", name = "Grade %") +
+           scale_colour_gradient2(low = "cyan", mid = PAL$flat_grade, high = "red", name = "%") +
            labels + theme_map() +
-           labs(title = "The Pain Map: Gradient Analysis"),
+           labs(title = "The Pain Map"),
          "map_2_grade.jpg")
 
 save_png(ggplot(streamed, aes(x, y, group = piece, colour = altitude * FT)) +
            base +
            geom_path(linewidth = 0.5, alpha = 0.8) +
-           scale_colour_viridis_c(option = "turbo", begin = 0.1, name = "Elev (ft)") +
+           scale_colour_viridis_c(option = "turbo", begin = 0.1, name = "ft") +
            labels + theme_map() +
-           labs(title = paste("Elevation Profile:", figures_title)),
+           labs(title = "Elevation"),
          "map_3_altitude.png")
 
 # ------------------------------------------------------------------------------
@@ -55,24 +55,23 @@ save_png(ggplot(streamed, aes(x, y, group = piece, colour = altitude * FT)) +
 # ------------------------------------------------------------------------------
 # Whole runs, each filling its own panel. `runs` is sorted, `label` names the panels.
 top10_plot <- function(runs, label, colour, title = NULL) {
-  panels <- factor(paste0("#", 1:nrow(runs), ": ", label), levels = paste0("#", 1:nrow(runs), ": ", label))
   track_full %>%
     filter(activity_id %in% runs$id) %>%
-    mutate(panel = panels[match(activity_id, runs$id)]) %>%
+    mutate(rank = match(activity_id, runs$id)) %>%
     ggplot(aes(lon, lat, group = piece)) +
     geom_path(colour = colour, linewidth = 0.8, lineend = "round") +
-    facet_wrap(~ panel, scales = "free", ncol = 5) +
+    facet_wrap(~ rank, scales = "free", ncol = 5, labeller = as_labeller(\(rank) label[as.numeric(rank)])) +
     theme_map() + theme(strip.text = element_text(face = "bold", size = 9, colour = PAL$ink)) +
     labs(title = title)
 }
 on_map <- filter(acts, id %in% track$activity_id)
 
 longest <- slice_max(on_map, distance_mi, n = 10, with_ties = FALSE)
-save_png(top10_plot(longest, sprintf("%.1f mi", longest$distance_mi), PAL$run),
+save_png(top10_plot(longest, sprintf("%.1f mi", longest$distance_mi), PAL$run, "Longest runs"),
          "map_4_top10_longest.png", width = 12, height = 6)
 
 climbs <- slice_max(on_map, elev_ft, n = 10, with_ties = FALSE)
-save_png(top10_plot(climbs, sprintf("%.0f ft climb", climbs$elev_ft), PAL$hot, "The Sufferfest: Top 10 Climbs"),
+save_png(top10_plot(climbs, paste(commas(climbs$elev_ft), "ft"), PAL$hot, "The Sufferfest"),
          "map_5_top10_climbs.png", width = 12, height = 6)
 
 # ------------------------------------------------------------------------------

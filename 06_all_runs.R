@@ -44,13 +44,12 @@ save_png(ggplot(points, aes(x, y, group = piece)) +
            map_base(BOX, 1800) +
            geom_path(colour = PAL$run, linewidth = 0.35, alpha = 0.65) +
            map_labels(BOX) + theme_map() +
-           labs(title = paste(all_runs_title, "Activity Density"),
-                subtitle = sprintf("%d runs, %s miles, %s", nrow(runs), commas(sum(runs$distance_mi)), period_label)),
+           labs(title = all_runs_title, subtitle = sprintf("%d runs, %s miles", nrow(runs), commas(sum(runs$distance_mi)))),
          "all_1_heatmap.png")
 
 months <- runs %>%
   group_by(month = format(date, "%Y-%m")) %>%
-  summarise(label = sprintf("%s: %d runs, %s mi", format(date[1], "%b %Y"), n(), commas(sum(distance_mi))))
+  summarise(label = format(date[1], "%b %Y"))
 columns <- min(5, ceiling(sqrt(nrow(months))))
 rows <- ceiling(nrow(months) / columns)
 save_png(thin %>%
@@ -61,7 +60,7 @@ save_png(thin %>%
            facet_wrap(~ panel, ncol = columns) +
            theme_map(9) + theme(strip.text = element_text(colour = PAL$ink, margin = margin(4, 0, 4, 0)),
                                 panel.spacing = unit(6, "pt"), plot.title = element_text(size = 14)) +
-           labs(title = paste0(all_runs_title, ": Month by Month")),
+           labs(title = "Month by month"),
          "all_2_by_month.png", width = 2.6 * columns, height = 2.85 * rows + 0.4)
 
 # ------------------------------------------------------------------------------
@@ -71,7 +70,7 @@ if (figures_animations) {
   message("Animations")
   anim_replay(thin, BOX, "all_replay")
   anim_elapsed(thin, BOX, "all_elapsed")
-  anim_time_of_day(thin, BOX, "all_time_of_day", title = all_runs_title)
+  anim_time_of_day(thin, BOX, "all_time_of_day")
   anim_by_month(thin, BOX, "all_by_month")
 }
 
