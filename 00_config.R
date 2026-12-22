@@ -183,7 +183,7 @@ figures_zoom_to_runs <- FALSE                # TRUE: frame maps on where you ran
 # When: one calendar year, or NA for everything downloaded (see filter_start_date)
 figures_year        <- NA
 # Output
-figures_animations  <- F                  # the slow part; FALSE for static images only
+figures_animations  <- T                  # the slow part; FALSE for static images only
 figures_anim_format <- "gif"                 # "gif" as before, or "mp4" (smaller, for phones and social)
 figures_size_px     <- 800                   # animations are this many pixels wide (images are 10 in at 300 dpi)
 figures_3d          <- T                 # 04 only: needs rayshader (1.0+) + elevatr; no OpenGL window, so it works on macOS Tahoe
