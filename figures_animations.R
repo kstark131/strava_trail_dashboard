@@ -46,14 +46,17 @@ draw_runs <- function(points, colour, alpha = 1, lwd = 1) {
   x <- y <- rep(NA_real_, nrow(points) + max(gaps))           # an NA between pieces lifts the pen
   x[seq_along(gaps) + gaps] <- points$x
   y[seq_along(gaps) + gaps] <- points$y
+  lwd <- lwd * figures_line_width
+  if (figures_line_glow) lines(x, y, col = adjustcolor(colour, 0.12 * alpha), lwd = 4.5 * lwd)
   lines(x, y, col = adjustcolor(colour, alpha), lwd = lwd)
 }
-draw_dots <- function(points, colour = PAL$hot, size = 0.55) points(points$x, points$y, pch = 16, cex = size, col = colour)
+draw_dots <- function(points, colour = PAL$hot, size = 0.55 * sqrt(figures_line_width)) points(points$x, points$y, pch = 16, cex = size, col = colour)
 
-# Everything under the runs, drawn once at the size of the animation
+# Everything under the runs, drawn once at the size of the animation. The park
+# outlines are faint so they are not mistaken for runs.
 map_picture <- function(box) {
   file <- tempfile(fileext = ".png")
-  ggsave(file, ggplot() + map_base(box, figures_size_px) + theme_void(), width = 480 / 72, height = 480 / 72,
+  ggsave(file, ggplot() + map_base(box, figures_size_px, 0.25, adjustcolor(PAL$outline, 0.4)) + theme_void(), width = 480 / 72, height = 480 / 72,
          dpi = figures_size_px / (480 / 72), bg = PAL$bg)
   png::readPNG(file, native = TRUE)
 }
@@ -89,7 +92,7 @@ animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, fps
     if (!is.null(strip)) strip(i)
     dev.off()
   }
-  parallel::clusterExport(workers, c("PAL", "figures_size_px", "draw_runs", "draw_dots", "last_points"))
+  parallel::clusterExport(workers, c("PAL", "figures_size_px", "figures_line_width", "figures_line_glow", "draw_runs", "draw_dots", "last_points"))
   parallel::clusterCall(workers, function(f) { draw_frame <<- f; NULL }, draw_frame)
   parallel::clusterApplyLB(workers, seq_len(n), function(i) { draw_frame(i); NULL })
   save_animation(c(files, rep(files[n], round(hold * fps))), name, fps)

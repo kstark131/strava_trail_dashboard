@@ -187,6 +187,9 @@ all_runs_areas <- list(
 # Look
 figures_style       <- "bronze"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
 relief_exaggeration <- 3                     # how steep the hills look: 1 = true shape, 3 = dramatic, 5 = extreme
+figures_line_colour <- NA                    # "ember", "gold", "ice", "magenta", "lime", "white", or NA for the best match to the style
+figures_line_width  <- 0.8                   # line thickness in the animations: 0.6 = fine, 1.5 = bold
+figures_line_glow   <- TRUE                  # a soft halo around the lines in the animations; best on the dark styles
 figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
 # Output

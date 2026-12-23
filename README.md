@@ -313,6 +313,8 @@ Settings, under FIGURES in `00_config.R`:
 | `figures_parks`, `figures_title` | the parks 04 and 05 are framed on; `character(0)` = every park |
 | `all_runs_area` | 06: runs that start in this box count: `"bay"`, `"inner"`, `"east_bay"` or your own |
 | `figures_style` | `"night"`, `"charcoal"`, `"bronze"` or `"light"`. Colours are at the top of `figures_basemap.R` |
+| `figures_line_colour` | `"ember"`, `"gold"`, `"ice"`, `"magenta"`, `"lime"`, `"white"`, or `NA` for the best match: bronze and light = ice, night = gold, charcoal = magenta |
+| `figures_line_width`, `figures_line_glow` | the lines in the animations. 0.8 with a glow suits the dark styles, 1 without suits `"light"` |
 | `relief_exaggeration` | how steep the hills look: 1 = true shape, 3 = default, 5 = extreme |
 | `figures_labels` | names on the maps: `"none"`, `"peaks"` or `"all"` |
 | `figures_year` | one calendar year, or `NA` for everything downloaded |

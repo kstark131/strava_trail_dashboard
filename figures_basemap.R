@@ -26,6 +26,19 @@ styles <- list(
                   shadow = "#6f675a", mid = "#e6e0d4", light = "#ffffff", water = "#c3d6e3", park = "#cfe0bd"))
 PAL <- styles[[figures_style]]
 
+# Line colours (figures_line_colour): all runs, then the highlighted ones.
+# The light style needs darker versions.
+run_colours <- list(
+  ember   = list(dark = c("#ff5a1f", "#ffe28a"), light = c("#fc4c02", "#5c0a0a")),
+  gold    = list(dark = c("#ffb000", "#fffbe8"), light = c("#a86400", "#3a1d00")),
+  ice     = list(dark = c("#2ec4ff", "#ffffff"), light = c("#0068c9", "#ff4d00")),
+  magenta = list(dark = c("#ff3d9a", "#ffe3f1"), light = c("#d0106e", "#2b0a3d")),
+  lime    = list(dark = c("#b4f02c", "#ffffff"), light = c("#3f7d00", "#1c2b00")),
+  white   = list(dark = c("#f4efe4", "#ff5a1f"), light = c("#262626", "#fc4c02")))
+best_colour <- c(night = "gold", charcoal = "magenta", bronze = "ice", light = "ice")      # stands out most on each style
+run_colour <- if (is.na(figures_line_colour)) best_colour[[figures_style]] else figures_line_colour
+PAL[c("run", "hot")] <- run_colours[[run_colour]][[if (figures_style == "light") "light" else "dark"]]
+
 # ------------------------------------------------------------------------------
 # ELEVATION
 # ------------------------------------------------------------------------------
@@ -119,10 +132,10 @@ crop_to <- function(shapes, box) st_crop(st_geometry(shapes), st_bbox(box, crs =
 # Thin trail lines only help on maps under about 40 km wide
 show_trails <- function(box) box[["xmax"]] - box[["xmin"]] < 40000
 
-map_base <- function(box = EXT, n = 1500, linewidth = 0.4) {
+map_base <- function(box = EXT, n = 1500, linewidth = 0.4, outline = PAL$outline) {
   list(annotation_raster(relief_image(box, n), box[["xmin"]], box[["xmax"]], box[["ymin"]], box[["ymax"]], interpolate = TRUE),
        if (show_trails(box)) geom_sf(data = crop_to(trails_all, box), colour = PAL$trail, linewidth = 0.12, inherit.aes = FALSE),
-       geom_sf(data = crop_to(park_outline, box), fill = NA, colour = PAL$outline, linewidth = linewidth, inherit.aes = FALSE),
+       geom_sf(data = crop_to(park_outline, box), fill = NA, colour = outline, linewidth = linewidth, inherit.aes = FALSE),
        map_frame(box))
 }
 

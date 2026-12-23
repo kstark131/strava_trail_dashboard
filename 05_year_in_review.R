@@ -126,7 +126,7 @@ theme_chart <- theme_minimal(base_size = 11) + theme_page +
         plot.margin = margin(14, 14, 10, 14))
 
 top_parks <- head(active_parks, 8)
-park_colours <- setNames(c(PAL$run, PAL$alt, "#19b5c6", "#e6a100", "#5b8def", "#3fae6a", "#d6619b", PAL$muted)[seq_along(top_parks)],
+park_colours <- setNames(c("#ff5a1f", PAL$alt, "#19b5c6", "#e6a100", "#5b8def", "#3fae6a", "#d6619b", PAL$muted)[seq_along(top_parks)],
                          top_parks)
 race <- counted %>%
   filter(park %in% top_parks, status == "this year") %>%
