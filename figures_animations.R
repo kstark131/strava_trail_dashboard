@@ -129,7 +129,7 @@ anim_proportional <- function(points, box, name, n = 200) {
   points <- points %>% group_by(activity_id) %>% mutate(progress = elapsed / max(elapsed)) %>% ungroup()
   at <- seq(0, 1, length.out = n)
   animate_map(name, box, title = sprintf("%.0f%%", 100 * at), draw = function(i)
-    draw_runs(points[points$progress <= at[i], ], PAL$alt, 0.5, 1.2))
+    draw_runs(points[points$progress <= at[i], ], PAL$alt, 0.5, 1.2) ,hold=1)
 }
 
 # Each run is drawn in the highlight colour, then joins the others. Longer runs get more frames.

@@ -72,6 +72,7 @@ if (figures_animations) {
   anim_elapsed(thin, BOX, "all_elapsed")
   anim_time_of_day(thin, BOX, "all_time_of_day")
   anim_by_month(thin, BOX, "all_by_month")
+  anim_proportional(thin, BOX, "all_proportional", n = 200)
 }
 
 upload_figures()

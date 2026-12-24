@@ -193,7 +193,7 @@ figures_labels      <- "none"                # names on the maps: "none", "peaks
 
 # Output
 figures_year        <- NA                    # one calendar year, or NA for everything downloaded
-figures_animations  <- TRUE                  # FALSE = still images only
+figures_animations  <- F                  # FALSE = still images only
 figures_anim_format <- "mp4"                 # "gif", or "mp4" for much smaller files
 figures_size_px     <- 800                   # width of the animations
 figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
