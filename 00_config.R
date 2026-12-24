@@ -174,7 +174,7 @@ focus_title <- "Focus parks"                 # how the set is named in file name
 # c("Anthony Chabot", "Claremont Canyon", "Huckleberry", "Lake Chabot", "Reinhardt Redwood", "Roberts",
 #   "Sibley", "Tilden", "Tilden (Botanic Garden)", "Tilden (Nature Area)", "Wildcat Canyon")
 figures_parks <- focus_parks
-figures_title <- focus_title                 # the name used in titles
+figures_title <- " "                 # the name used in titles
 
 # 06: runs that START inside this box (degrees) count, so far-away trips are left out.
 all_runs_area  <- "inner"                      # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
@@ -185,10 +185,10 @@ all_runs_areas <- list(
   east_bay = c(xmin = -122.42, ymin = 37.65, xmax = -121.88, ymax = 38.03))   # Richmond to Hayward, out to Mt Diablo
 
 # Look
-figures_style       <- "bronze"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
+figures_style       <- "light"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
 relief_exaggeration <- 3                     # how steep the hills look: 1 = true shape, 3 = dramatic, 5 = extreme
-figures_line_colour <- NA                    # "ember", "gold", "ice", "magenta", "lime", "white", or NA for the best match to the style
-figures_line_width  <- 0.8                   # line thickness in the animations: 0.6 = fine, 1.5 = bold
+figures_line_colour <- 'ember'                    # "ember", "gold", "ice", "magenta", "lime", "white", or NA for the best match to the style
+figures_line_width  <- 1                  # line thickness in the animations: 0.6 = fine, 1.5 = bold
 figures_line_glow   <- TRUE                  # a soft halo around the lines in the animations; best on the dark styles
 figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
