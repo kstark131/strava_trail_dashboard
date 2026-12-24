@@ -25,7 +25,7 @@ styles <- list(
                   alt = "purple", flat_grade = "gray45", before = "gray35", not_run = "gray72", minor = "gray86", empty = "gray95",
                   shadow = "#6f675a", mid = "#e6e0d4", light = "#ffffff", water = "#c3d6e3", park = "#cfe0bd"))
 # The light style in pale grey, so the lines stand out more
-styles$grey <- modifyList(styles$light, list(outline = "gray50", shadow = "#aaaaaa", mid = "#ededed", light = "#ffffff", water = "#e0e4e8", park = "#e4e8e2"))
+styles$grey <- modifyList(styles$light, list(outline = "gray50", shadow = "#aaaaaa", mid = "#ededed", light = "#ffffff", water = "#7fa9c9", shore = "#3f6b8c", park = "#e4e8e2"))
 PAL <- styles[[figures_style]]
 
 # Line colours (figures_line_colour): all runs, then the highlighted ones.
@@ -128,6 +128,13 @@ relief_image <- function(box, n) {
   steps <- terra::focal(elev, 3, "max", na.rm = TRUE) - terra::focal(elev, 3, "min", na.rm = TRUE)
   water <- big_patches(elev <= 0, 0.3) | big_patches(steps < 0.05 & elev > 15, 0.12)
   picture[as.vector(water), ] <- rep(col2rgb(PAL$water), each = sum(water))
+
+  # 5. Shoreline: the outer cells of the water, in styles that have a shore colour
+  if (!is.null(PAL$shore)) {
+    inner <- as_matrix(terra::focal(terra::rast(water * 1), 2 * ceiling(n / 1000) + 1, "min", na.rm = TRUE))
+    shore <- as.vector(water & inner == 0)
+    picture[shore, ] <- rep(col2rgb(PAL$shore), each = sum(shore))
+  }
 
   as.raster(array(picture / 255, c(dim(height), 3)))
 }
