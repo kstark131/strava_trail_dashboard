@@ -68,6 +68,7 @@ save_png(thin %>%
 # ------------------------------------------------------------------------------
 if (figures_animations) {
   message("Animations")
+  FPS <- 15
   anim_replay(thin, BOX, "all_replay")
   anim_elapsed(thin, BOX, "all_elapsed")
   anim_time_of_day(thin, BOX, "all_time_of_day")
