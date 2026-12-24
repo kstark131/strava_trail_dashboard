@@ -45,7 +45,7 @@ save_png(ggplot(points, aes(x, y, group = piece)) +
            geom_path(colour = PAL$run, linewidth = 0.35, alpha = 0.65) +
            map_labels(BOX) + theme_map() +
            labs(title = all_runs_title, subtitle = sprintf("%d runs, %s miles", nrow(runs), commas(sum(runs$distance_mi)))) +
-           theme(plot.title = element_text(face='bold',size=18), plot.subtitle = element_text(face='bold',size=14)),
+           theme(plot.title = element_text(face = "bold", size = 18), plot.subtitle = element_text(face = "bold", size = 14)),
          "all_1_heatmap.png")
 
 months <- runs %>%
@@ -59,13 +59,11 @@ save_png(thin %>%
            map_base(BOX, 500, linewidth = 0.2) +
            geom_path(colour = PAL$run, linewidth = 0.4, alpha = 0.85) +
            facet_wrap(~ panel, ncol = columns) +
-           theme_map(9) + theme(strip.text = element_text(colour = PAL$ink, margin = margin(4, 0, 4, 0)),
-                                panel.spacing = unit(6, "pt"), plot.title = element_text(size = 14)) +
-           labs(title = "") +
-           theme(plot.title = element_text(face='bold',size=18), strip.text = element_text(face='bold',size=14)),
+           theme_map(9) + theme(strip.text = element_text(colour = PAL$ink, face = "bold", size = 14, margin = margin(4, 0, 4, 0)),
+                                panel.spacing = unit(6, "pt")),
          "all_2_by_month.png", width = 2.6 * columns, height = 2.85 * rows + 0.4)
 
-# ---------------------------------------------------------------strip.text = # ------------------------------------------------------------------------------
+# ------------------------------------------------------------------------------
 # ANIMATIONS
 # ------------------------------------------------------------------------------
 if (figures_animations) {

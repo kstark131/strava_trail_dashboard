@@ -163,7 +163,6 @@ focus_parks <- c("Huckleberry",
                  "Roberts",
                  "Sibley",
                  "Tilden",
-                 
                  "Tilden (Nature Area)",
                  "Wildcat Canyon")
 focus_title <- "Focus parks"                 # how the set is named in file names and titles
@@ -174,10 +173,10 @@ focus_title <- "Focus parks"                 # how the set is named in file name
 # c("Anthony Chabot", "Claremont Canyon", "Huckleberry", "Lake Chabot", "Reinhardt Redwood", "Roberts",
 #   "Sibley", "Tilden", "Tilden (Botanic Garden)", "Tilden (Nature Area)", "Wildcat Canyon")
 figures_parks <- focus_parks
-figures_title <- " "                 # the name used in titles
+figures_title <- " "                         # the name used in titles
 
 # 06: runs that START inside this box (degrees) count, so far-away trips are left out.
-all_runs_area  <- "inner"                      # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
+all_runs_area  <- "inner"                    # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
 all_runs_title <- "Bay Area"
 all_runs_areas <- list(
   bay      = c(xmin = -123.10, ymin = 36.95, xmax = -121.45, ymax = 38.60),   # about the nine counties
@@ -187,8 +186,8 @@ all_runs_areas <- list(
 # Look
 figures_style       <- "light"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
 relief_exaggeration <- 3                     # how steep the hills look: 1 = true shape, 3 = dramatic, 5 = extreme
-figures_line_colour <- 'ember'                    # "ember", "gold", "ice", "magenta", "lime", "white", or NA for the best match to the style
-figures_line_width  <- 1                  # line thickness in the animations: 0.6 = fine, 1.5 = bold
+figures_line_colour <- "ember"               # "ember", "gold", "ice", "magenta", "lime", "white", or NA for the best match to the style
+figures_line_width  <- 1                     # line thickness in the animations: 0.6 = fine, 1.5 = bold
 figures_line_glow   <- TRUE                  # a soft halo around the lines in the animations; best on the dark styles
 figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
@@ -197,7 +196,7 @@ figures_year        <- NA                    # one calendar year, or NA for ever
 figures_animations  <- TRUE                  # FALSE = still images only
 figures_anim_format <- "mp4"                 # "gif", or "mp4" for much smaller files
 figures_size_px     <- 800                   # width of the animations
-figures_3d          <- F                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
+figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
 upload_to_gdrive <- FALSE      # 04_static_figures.R, 05_year_in_review.R and 06_all_runs.R

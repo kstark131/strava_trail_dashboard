@@ -12,7 +12,7 @@ figures_common.R                  shared setup for 04, 05 and 06: parks, period,
 figures_basemap.R                 shaded relief, colour styles and scale bar
 figures_animations.R              the animations, drawn on several cores
 04_static_figures.R               heatmap, grade and altitude maps, top-10 runs, animations (optional)
-05_year_in_review.R               year in review: trails filling in, completion by park, poster (optional)
+05_year_in_review.R               year in review: trails filling in, miles by month, parks, poster (optional)
 06_all_runs.R                     every run in the Bay Area: heatmap, months, replay (optional)
 90_export_json_for_html_dashboard.R  writes strava_Run.json for the Python/HTML version (optional)
 app/app.R                         the Shiny dashboard
@@ -296,7 +296,7 @@ Optional. Run them after `03_match_runs_to_trails.R`:
 | script | what it draws |
 | --- | --- |
 | `04_static_figures.R` | every run on the map around the focus parks: heatmap, grade, altitude, top 10s, animations, 3D |
-| `05_year_in_review.R` | trail completion through the year: filling in, by park, calendar, poster |
+| `05_year_in_review.R` | the year in the chosen parks: trails filling in, miles by month, park maps, calendar, poster |
 | `06_all_runs.R` | every run in the Bay Area: heatmap, month grid, animations |
 
 They share `figures_common.R` (data), `figures_basemap.R` (relief and colours)

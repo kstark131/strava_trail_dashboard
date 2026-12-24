@@ -6,11 +6,9 @@
 #
 #   yir_trails_filling           animation: trail lights up the day you first run it
 #   yir_heatmap_by_month         animation: the map filling month by month
-#   yir_completion_race          animation: % of each park's trails run
-#   yir_completion_by_park.png   the same as a still
 #   yir_new_vs_repeat.png        miles per month, new trail and the rest
 #   yir_parks.png                one small map per park
-#   yir_calendar.png             every day: miles run, days with new trail
+#   yir_calendar.png             miles run every day
 #   yir_poster.png               the year in numbers
 #
 # Completion works as in the app: service roads, exclusions and minor sections
@@ -116,53 +114,15 @@ if (figures_animations) {
 }
 
 # ------------------------------------------------------------------------------
-# 3. COMPLETION BY PARK
+# 3. MILES BY MONTH, NEW TRAIL AND REPEAT
 # ------------------------------------------------------------------------------
-# message("Charts")
-# theme_chart <- theme_minimal(base_size = 11) + theme_page +
-#   theme(panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
-#         panel.grid.major.y = element_line(colour = PAL$empty),
-#         axis.text = element_text(colour = PAL$muted), axis.title = element_text(colour = PAL$muted),
-#         plot.margin = margin(14, 14, 10, 14))
-# 
-# top_parks <- head(active_parks, 8)
-# park_colours <- setNames(c("#ff5a1f", PAL$alt, "#19b5c6", "#e6a100", "#5b8def", "#3fae6a", "#d6619b", PAL$muted)[seq_along(top_parks)],
-#                          top_parks)
-# race <- counted %>%
-#   filter(park %in% top_parks, status == "this year") %>%
-#   group_by(park, date = first_date) %>% summarise(miles = sum(miles), .groups = "drop") %>%
-#   complete(park, date = seq(start, period_end, by = "day"), fill = list(miles = 0)) %>%
-#   left_join(select(parks, park, total, before), by = "park") %>%
-#   group_by(park) %>% mutate(pct = (before + cumsum(miles)) / total) %>% ungroup()
-# 
-# race_plot <- function(until) {
-#   so_far <- filter(race, date <= until)
-#   # labels at the line ends, moved up where they would overlap
-#   ends <- filter(so_far, date == max(date)) %>% arrange(pct) %>%
-#     mutate(gap = 0.04 * max(race$pct), y = cummax(pct - row_number() * gap) + row_number() * gap)
-#   ggplot(so_far, aes(date, pct, colour = park)) +
-#     geom_line(linewidth = 0.9) +
-#     geom_point(data = ends, size = 2) +
-#     geom_text(data = ends, aes(y = y, label = paste0("   ", substr(park, 1, 24), "  ", percent(pct))), hjust = 0, size = 3.2) +
-#     scale_colour_manual(values = park_colours, guide = "none") +
-#     scale_x_date(date_labels = "%b", date_breaks = "1 month", limits = c(start, period_end), expand = c(0.01, 0)) +
-#     scale_y_continuous(labels = percent, limits = c(0, 1.1 * max(race$pct)), expand = c(0, 0)) +
-#     coord_cartesian(clip = "off") +
-#     labs(title = "Trails completed", x = NULL, y = NULL) +
-#     theme_chart + theme(plot.margin = margin(14, 190, 10, 14))
-# }
-# save_png(race_plot(period_end), "yir_completion_by_park.png", width = 9, height = 6)
-# 
-# if (figures_animations) {
-#   days <- seq(start, period_end, length.out = 120)
-#   files <- frame_files("race", length(days))
-#   for (i in seq_along(days)) ggsave(files[i], race_plot(days[i]), width = 9, height = 6, dpi = 110, bg = PAL$bg)
-#   save_animation(c(files, rep(files[length(files)], 30)), "yir_completion_race", fps = 15)
-# }
+message("Charts")
+theme_chart <- theme_minimal(base_size = 11) + theme_page +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
+        panel.grid.major.y = element_line(colour = PAL$empty),
+        axis.text = element_text(colour = PAL$muted), axis.title = element_text(colour = PAL$muted),
+        plot.margin = margin(14, 14, 10, 14))
 
-# ------------------------------------------------------------------------------
-# 4. NEW TRAIL AND REPEAT MILES BY MONTH
-# ------------------------------------------------------------------------------
 by_month <- full_join(acts %>% group_by(month = month_of(date)) %>% summarise(run = sum(distance_mi)),
                       counted %>% filter(status == "this year") %>% group_by(month = month_of(first_date)) %>% summarise(new = sum(miles)),
                       by = "month") %>%
@@ -183,7 +143,7 @@ save_png(by_month %>%
          "yir_new_vs_repeat.png", width = 9, height = 6)
 
 # ------------------------------------------------------------------------------
-# 5. ONE MAP PER PARK
+# 4. ONE MAP PER PARK
 # ------------------------------------------------------------------------------
 line_colours <- c(minor = PAL$minor, "not run" = PAL$not_run, before = PAL$before, "this year" = PAL$run)
 line_widths  <- c(minor = 0.45, "not run" = 0.45, before = 0.45, "this year" = 0.6)
@@ -208,20 +168,17 @@ save_png(wrap_plots(lapply(shown, park_map), ncol = columns) +
          "yir_parks.png", width = 2.7 * columns, height = 2.8 * ceiling(length(shown) / columns) + 0.7)
 
 # ------------------------------------------------------------------------------
-# 6. CALENDAR (the year, or the last 365 days)
+# 5. CALENDAR (the year, or the last 365 days)
 # ------------------------------------------------------------------------------
 first_day <- if (is.na(figures_year)) period_end - 364 else start
 calendar <- tibble(date = first_day + 0:364) %>%
   left_join(acts %>% group_by(date) %>% summarise(miles = sum(distance_mi)), by = "date") %>%
-  left_join(counted %>% group_by(date = first_date) %>% summarise(new = sum(miles)), by = "date") %>%
   mutate(weekday = factor(format(date, "%a"), c("Sun", "Sat", "Fri", "Thu", "Wed", "Tue", "Mon")),
          week = (as.numeric(date - first_day) + as.numeric(format(first_day, "%u")) - 1) %/% 7)
-new_days <- filter(calendar, new >= 0.1)
 month_starts <- filter(calendar, format(date, "%d") == "01")
 
 save_png(ggplot(calendar, aes(week, weekday)) +
            geom_tile(aes(fill = miles), colour = PAL$bg, linewidth = 0.8) +
-           #geom_point(data = new_days, shape = 21, fill = PAL$bg, colour = PAL$ink, size = 1.3, stroke = 0.6) +
            scale_fill_gradient(low = colorRampPalette(c(PAL$empty, PAL$run))(4)[2], high = PAL$run, na.value = PAL$empty) +
            scale_x_continuous(breaks = month_starts$week, labels = format(month_starts$date, "%b"), position = "top", expand = c(0.01, 0)) +
            coord_equal() +
@@ -230,7 +187,7 @@ save_png(ggplot(calendar, aes(week, weekday)) +
          "yir_calendar.png", width = 10.8, height = 2.8)
 
 # ------------------------------------------------------------------------------
-# 7. POSTER
+# 6. POSTER
 # ------------------------------------------------------------------------------
 longest <- slice_max(acts, distance_mi, n = 1, with_ties = FALSE)
 climb   <- slice_max(acts, elev_ft, n = 1, with_ties = FALSE)
@@ -238,25 +195,24 @@ climb   <- slice_max(acts, elev_ft, n = 1, with_ties = FALSE)
 numbers <- tibble(
   value = c(commas(sum(acts$distance_mi)), nrow(acts), commas(sum(acts$elev_ft))),
   label = c("miles", "runs", "feet climbed"),
-  x = c(0.20, 0.50,0.80), y = c(0.50, 0.50, 0.50) )
+  x = c(0.2, 0.5, 0.8))
 notes <- paste(sep = "\n",
   sprintf("Longest: %.1f mi, %s", longest$distance_mi, format(longest$date, "%b %d")),
   sprintf("Biggest climb: %s ft, %s", commas(climb$elev_ft), format(climb$date, "%b %d")))
 
-numbers_panel <- ggplot(numbers, aes(x, y)) +
-  geom_text(aes(y = y + 0.03, label = value), size = 10, fontface = "bold", colour = PAL$run) +
-  geom_text(aes(y = y - 0.14, label = label), size = 3.1, colour = PAL$muted) +
+numbers_panel <- ggplot(numbers, aes(x)) +
+  geom_text(aes(y = 0.65, label = value), size = 10, fontface = "bold", colour = PAL$run) +
+  geom_text(aes(y = 0.15, label = label), size = 3.1, colour = PAL$muted) +
   xlim(0, 1) + ylim(0, 1) + theme_void()
 notes_panel <- ggplot() +
   annotate("text", 0.5, 0, label = notes, size = 3.4, colour = PAL$ink, lineheight = 1.25) + xlim(0, 1) + theme_void()
 map_panel <- ggplot(track, aes(x, y, group = piece)) +
   map_base(n = 900) + geom_path(colour = PAL$run, linewidth = 0.25, alpha = 0.65) + theme_void()
 
-save_png(numbers_panel / notes_panel / map_panel + plot_layout(heights = c(1.1, 0.25, 1.6)) +
+save_png(numbers_panel / notes_panel / map_panel + plot_layout(heights = c(0.35, 0.25, 1.6)) +
            plot_annotation(title = "2026",
-                           theme = theme_map() + theme(plot.title = element_text(size = 26, face = "bold", hjust = 0.5),
-                                                       plot.subtitle = element_text(size = 13, hjust = 0.5))),
-         "yir_poster.png", width = 5.4, height = 6.9)
+                           theme = theme_map() + theme(plot.title = element_text(size = 26, face = "bold", hjust = 0.5))),
+         "yir_poster.png", width = 5.4, height = 7)
 
 upload_figures()
 message("Done: ", length(out), " files in ", dir_figures)
