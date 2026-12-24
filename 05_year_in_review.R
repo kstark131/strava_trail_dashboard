@@ -91,16 +91,16 @@ anim_trails_filling <- function(runs) {
   run_before <- filter(trail, status == "before")
   run_now    <- filter(trail, status == "this year")
 
-  days <- seq(start, period_end, length.out = 200)
+  days <- seq(start, period_end, length.out = frames_for("trails_filling"))
   new_by <- vapply(days, function(d) sum(counted$miles[counted$status == "this year" & counted$first_date <= d]), 0)
   animate_map("yir_trails_filling", EXT,
               title = format(days, "%B %d, %Y"),
               subtitle = paste(percent((before_mi + new_by) / total_mi), "of trails"),
               draw = function(i) {
                 done <- run_now$first_date <= days[i]
-                draw_runs(runs[runs$date <= days[i], ], PAL$run, 0.3, 0.7)            # every run, on trail or not
-                draw_runs(not_run, PAL$muted, 0.9, 0.8)
-                draw_runs(run_now[!done, ], PAL$muted, 0.9, 0.8)
+                draw_runs(runs[runs$date <= days[i], ], PAL$run, 0.3, 0.7, edge = FALSE)            # every run, on trail or not
+                draw_runs(not_run, PAL$muted, 0.9, 0.8, edge = FALSE)
+                draw_runs(run_now[!done, ], PAL$muted, 0.9, 0.8, edge = FALSE)
                 draw_runs(run_before, PAL$before, 1, 1.2)
                 draw_runs(run_now[done, ], PAL$run, 1, 1.6)
                 draw_runs(run_now[done & run_now$first_date > days[i] - 14, ], PAL$hot, 1, 2.4)      # the last two weeks
@@ -207,7 +207,7 @@ numbers_panel <- ggplot(numbers, aes(x)) +
 notes_panel <- ggplot() +
   annotate("text", 0.5, 0, label = notes, size = 3.4, colour = PAL$ink, lineheight = 1.25) + xlim(0, 1) + theme_void()
 map_panel <- ggplot(track, aes(x, y, group = piece)) +
-  map_base(n = 900) + geom_path(colour = PAL$run, linewidth = 0.25, alpha = 0.65) + theme_void()
+  map_base(n = 900) + run_lines(0.25) + theme_void()
 
 save_png(numbers_panel / notes_panel / map_panel + plot_layout(heights = c(0.35, 0.25, 1.6)) +
            plot_annotation(title = "2026",

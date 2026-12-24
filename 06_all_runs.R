@@ -7,7 +7,7 @@
 #
 #   all_1_heatmap.png    every run on one map
 #   all_2_by_month.png   one small map per month
-#   all_replay, all_elapsed, all_time_of_day, all_by_month   animations
+#   all_replay, all_elapsed, all_time_of_day, all_by_month, all_proportional   animations
 
 source("figures_common.R")
 source("figures_animations.R")
@@ -42,7 +42,7 @@ thin <- thin_track(points, BOX)
 message("Static maps")
 save_png(ggplot(points, aes(x, y, group = piece)) +
            map_base(BOX, 1800) +
-           geom_path(colour = PAL$run, linewidth = 0.35, alpha = 0.65) +
+           run_lines(0.35) +
            map_labels(BOX) + theme_map() +
            labs(title = all_runs_title, subtitle = sprintf("%d runs, %s miles", nrow(runs), commas(sum(runs$distance_mi)))) +
            theme(plot.title = element_text(face = "bold", size = 18), plot.subtitle = element_text(face = "bold", size = 14)),
@@ -57,7 +57,7 @@ save_png(thin %>%
            mutate(panel = factor(format(date, "%Y-%m"), months$month, months$label)) %>%
            ggplot(aes(x, y, group = piece)) +
            map_base(BOX, 500, linewidth = 0.2) +
-           geom_path(colour = PAL$run, linewidth = 0.4, alpha = 0.85) +
+           run_lines(0.4, 0.85) +
            facet_wrap(~ panel, ncol = columns) +
            theme_map(9) + theme(strip.text = element_text(colour = PAL$ink, face = "bold", size = 14, margin = margin(4, 0, 4, 0)),
                                 panel.spacing = unit(6, "pt")),
@@ -68,12 +68,11 @@ save_png(thin %>%
 # ------------------------------------------------------------------------------
 if (figures_animations) {
   message("Animations")
-  FPS <- 15
   anim_replay(thin, BOX, "all_replay")
   anim_elapsed(thin, BOX, "all_elapsed")
   anim_time_of_day(thin, BOX, "all_time_of_day")
   anim_by_month(thin, BOX, "all_by_month")
-  anim_proportional(thin, BOX, "all_proportional", n = 200)
+  anim_proportional(thin, BOX, "all_proportional")
 }
 
 upload_figures()

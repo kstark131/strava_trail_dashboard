@@ -11,14 +11,16 @@
 #   anim_replay()       one run after another, in date order
 #   anim_by_month()     the map filling month by month
 #   anim_time_of_day()  every run at the time of day it happened
+#
+# Speeds are in 00_config.R: figures_seconds is how long each one lasts, and
+# figures_fps how smooth it is. More frames per second don't make it faster.
 
-FPS <- 20
 if (!exists("workers")) workers <- parallel::makeCluster(max(1, parallel::detectCores() - 1))      # shared by 04, 05 and 06
 
 # ------------------------------------------------------------------------------
 # ENGINE
 # ------------------------------------------------------------------------------
-save_animation <- function(frames, name, fps = FPS) {
+save_animation <- function(frames, name, fps = figures_fps) {
   file <- file.path(dir_figures, paste0(name, ".", figures_anim_format))
   size <- dim(png::readPNG(frames[1]))
   if (figures_anim_format == "mp4") {
@@ -40,7 +42,7 @@ frame_files <- function(name, n) {
 
 # Lines for a set of track points, one per piece. This and draw_dots() run in
 # the workers, which only have base R.
-draw_runs <- function(points, colour, alpha = 1, lwd = 1) {
+draw_runs <- function(points, colour, alpha = 1, lwd = 1, edge = figures_line_edge) {
   if (!nrow(points)) return(invisible())
   gaps <- c(0, cumsum(diff(points$piece) != 0))
   x <- y <- rep(NA_real_, nrow(points) + max(gaps))           # an NA between pieces lifts the pen
@@ -48,9 +50,16 @@ draw_runs <- function(points, colour, alpha = 1, lwd = 1) {
   y[seq_along(gaps) + gaps] <- points$y
   lwd <- lwd * figures_line_width
   if (figures_line_glow) lines(x, y, col = adjustcolor(colour, 0.12 * alpha), lwd = 4.5 * lwd)
+  if (edge) {
+    lines(x, y, col = edge_of(colour), lwd = lwd + 1.3)
+    alpha <- 1                                                 # solid, or the edge would show through
+  }
   lines(x, y, col = adjustcolor(colour, alpha), lwd = lwd)
 }
-draw_dots <- function(points, colour = PAL$hot, size = 0.55 * sqrt(figures_line_width)) points(points$x, points$y, pch = 16, cex = size, col = colour)
+draw_dots <- function(points, colour = PAL$hot, size = 0.55 * sqrt(figures_line_width)) {
+  if (figures_line_edge) points(points$x, points$y, pch = 21, cex = 1.3 * size, col = edge_of(colour), bg = "white", lwd = 1)
+  else points(points$x, points$y, pch = 16, cex = size, col = colour)
+}
 
 # Everything under the runs, drawn once at the size of the animation. The park
 # outlines are faint so they are not mistaken for runs.
@@ -63,7 +72,7 @@ map_picture <- function(box) {
 
 # draw(i) adds the lines of frame i; title (left) and subtitle (right) hold one text per frame;
 # strip(i) draws an optional chart under the map.
-animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, fps = FPS, hold = 2) {
+animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, hold = 2) {
   n <- length(title)
   subtitle <- rep_len(subtitle, n)
   background <- map_picture(box)
@@ -92,15 +101,18 @@ animate_map <- function(name, box, title, draw, subtitle = "", strip = NULL, fps
     if (!is.null(strip)) strip(i)
     dev.off()
   }
-  parallel::clusterExport(workers, c("PAL", "figures_size_px", "figures_line_width", "figures_line_glow", "draw_runs", "draw_dots", "last_points"))
+  parallel::clusterExport(workers, c("PAL", "figures_size_px", "figures_line_width", "figures_line_glow", "figures_line_edge", "edge_of", "draw_runs", "draw_dots", "last_points"))
   parallel::clusterCall(workers, function(f) { draw_frame <<- f; NULL }, draw_frame)
   parallel::clusterApplyLB(workers, seq_len(n), function(i) { draw_frame(i); NULL })
-  save_animation(c(files, rep(files[n], round(hold * fps))), name, fps)
+  save_animation(c(files, rep(files[n], round(hold * figures_fps))), name)
 }
 
 # ------------------------------------------------------------------------------
 # DATA HELPERS
 # ------------------------------------------------------------------------------
+# How many frames an animation gets
+frames_for <- function(name) round(figures_seconds[[name]] * figures_fps)
+
 # About one point per pixel of the animation: more can't be seen
 thin_track <- function(points, box) {
   metres <- (box[["xmax"]] - box[["xmin"]]) / figures_size_px
@@ -116,8 +128,12 @@ commas <- function(x) format(round(x), big.mark = ",", trim = TRUE)
 # ------------------------------------------------------------------------------
 # THE ANIMATIONS
 # ------------------------------------------------------------------------------
-anim_elapsed <- function(points, box, name, n = 200) {
-  at <- seq(0, max(points$elapsed), length.out = n)
+# The clock speeds up as runs finish, so a few long runs don't drag out the end
+anim_elapsed <- function(points, box, name, n = frames_for("elapsed")) {
+  lengths <- tapply(points$elapsed, points$activity_id, max)
+  clock <- seq(0, max(lengths), by = 10)
+  still_out <- vapply(clock, function(t) mean(lengths >= t), 0)
+  at <- approx(cumsum(sqrt(still_out)), clock, n = n)$y
   animate_map(name, box, title = sprintf("%.0f min", at / 60), draw = function(i) {
     so_far <- points[points$elapsed <= at[i], ]
     draw_runs(so_far, PAL$run, 0.5, 1.2)
@@ -125,15 +141,19 @@ anim_elapsed <- function(points, box, name, n = 200) {
   })
 }
 
-anim_proportional <- function(points, box, name, n = 200) {
+# Every percent of a run's time gets the same number of frames
+anim_proportional <- function(points, box, name, n = frames_for("proportional")) {
   points <- points %>% group_by(activity_id) %>% mutate(progress = elapsed / max(elapsed)) %>% ungroup()
   at <- seq(0, 1, length.out = n)
-  animate_map(name, box, title = sprintf("%.0f%%", 100 * at), draw = function(i)
-    draw_runs(points[points$progress <= at[i], ], PAL$alt, 0.5, 1.2) ,hold=1)
+  animate_map(name, box, title = sprintf("%.0f%%", 100 * at), hold = 1, draw = function(i) {
+    so_far <- points[points$progress <= at[i], ]
+    draw_runs(so_far, PAL$alt, 0.5, 1.2)
+    draw_dots(last_points(so_far))
+  })
 }
 
 # Each run is drawn in the highlight colour, then joins the others. Longer runs get more frames.
-anim_replay <- function(points, box, name, n = 400) {
+anim_replay <- function(points, box, name, n = frames_for("replay")) {
   runs <- filter(acts, id %in% points$activity_id)
   points <- points %>%
     mutate(run = match(activity_id, runs$id)) %>%
@@ -152,25 +172,31 @@ anim_replay <- function(points, box, name, n = 400) {
               })
 }
 
-anim_by_month <- function(points, box, name) {
+# Each month's runs are drawn together in the highlight colour, then join the others
+anim_by_month <- function(points, box, name, n = frames_for("one_month")) {
   runs <- filter(acts, id %in% points$activity_id)
   month_of <- function(date) as.Date(format(date, "%Y-%m-01"))
   months <- seq(month_of(min(runs$date)), max(runs$date), by = "month")
   so_far <- vapply(months, function(m) sum(month_of(runs$date) <= m), 0)
-  points$month <- month_of(points$date)
+  points <- points %>%
+    mutate(month = month_of(date)) %>%
+    group_by(activity_id) %>% mutate(share = row_number() / n()) %>% ungroup()
 
-  animate_map(name, box, fps = 1,
-              title = format(months, "%B %Y"),
-              subtitle = paste(commas(cumsum(runs$distance_mi)[so_far]), "miles"),
+  month <- rep(seq_along(months), each = n)
+  share <- rep(pmin(1, seq_len(n) / (0.75 * n)), length(months))      # done after 3/4 of the month's time, then a pause
+
+  animate_map(name, box,
+              title = format(months, "%B %Y")[month],
+              subtitle = paste(commas(cumsum(runs$distance_mi)[so_far]), "miles")[month],
               draw = function(i) {
-                draw_runs(points[points$month < months[i], ], PAL$run, 0.55)
-                draw_runs(points[points$month == months[i], ], PAL$hot, 0.9, 1.4)
+                draw_runs(points[points$month < months[month[i]], ], PAL$run, 0.55)
+                draw_runs(points[points$month == months[month[i]] & points$share <= share[i], ], PAL$hot, 0.9, 1.4)
               })
 }
 
 # The whole period as if it were one day. The last few minutes of each run in
 # progress are highlighted; the strip counts how many runs were out at each time.
-anim_time_of_day <- function(points, box, name, n = 300, tail_min = 12) {
+anim_time_of_day <- function(points, box, name, n = frames_for("time_of_day"), tail_min = 12) {
   day <- 24 * 3600
   runs <- acts %>%
     filter(id %in% points$activity_id) %>%

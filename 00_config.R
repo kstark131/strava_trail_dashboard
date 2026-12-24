@@ -184,18 +184,22 @@ all_runs_areas <- list(
   east_bay = c(xmin = -122.42, ymin = 37.65, xmax = -121.88, ymax = 38.03))   # Richmond to Hayward, out to Mt Diablo
 
 # Look
-figures_style       <- "light"               # "night", "charcoal", "bronze" or "light" (colours are in figures_basemap.R)
+figures_style       <- "grey"                # "night", "charcoal", "bronze", "light" or "grey" (colours are in figures_basemap.R)
 relief_exaggeration <- 3                     # how steep the hills look: 1 = true shape, 3 = dramatic, 5 = extreme
 figures_line_colour <- "ember"               # "ember", "gold", "ice", "magenta", "lime", "white", or NA for the best match to the style
 figures_line_width  <- 1                     # line thickness in the animations: 0.6 = fine, 1.5 = bold
-figures_line_glow   <- TRUE                  # a soft halo around the lines in the animations; best on the dark styles
+figures_line_glow   <- FALSE                 # a soft halo around the lines in the animations; best on the dark styles
+figures_line_edge   <- TRUE                  # solid lines with a dark edge; best on the light and grey styles
 figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
 # Output
 figures_year        <- NA                    # one calendar year, or NA for everything downloaded
-figures_animations  <- F                  # FALSE = still images only
+figures_animations  <- FALSE                 # FALSE = still images only
 figures_anim_format <- "mp4"                 # "gif", or "mp4" for much smaller files
 figures_size_px     <- 800                   # width of the animations
+figures_fps         <- 30                    # frames per second: higher = smoother, not faster
+figures_seconds     <- c(elapsed = 10, proportional = 16, replay = 32, time_of_day = 25,     # how long each animation lasts:
+                         one_month = 2, trails_filling = 16)                                  # higher = slower
 figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------

@@ -24,7 +24,7 @@ labels <- map_labels()
 
 save_png(ggplot(track, aes(x, y, group = piece)) +
            base +
-           geom_path(colour = PAL$run, linewidth = 0.3, alpha = 0.65) +
+           run_lines(0.3) +
            labels + theme_map() +
            labs(title = figures_title),
          "map_1_heatmap.png")

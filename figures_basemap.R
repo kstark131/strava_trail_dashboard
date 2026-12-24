@@ -24,10 +24,12 @@ styles <- list(
   light    = list(bg = "white", ink = "black", muted = "gray40", outline = "gray25", trail = "gray55", run = "#fc4c02", hot = "darkred",
                   alt = "purple", flat_grade = "gray45", before = "gray35", not_run = "gray72", minor = "gray86", empty = "gray95",
                   shadow = "#6f675a", mid = "#e6e0d4", light = "#ffffff", water = "#c3d6e3", park = "#cfe0bd"))
+# The light style in pale grey, so the lines stand out more
+styles$grey <- modifyList(styles$light, list(outline = "gray50", shadow = "#aaaaaa", mid = "#ededed", light = "#ffffff", water = "#e0e4e8", park = "#e4e8e2"))
 PAL <- styles[[figures_style]]
 
 # Line colours (figures_line_colour): all runs, then the highlighted ones.
-# The light style needs darker versions.
+# The light and grey styles need darker versions.
 run_colours <- list(
   ember   = list(dark = c("#ff5a1f", "#ffe28a"), light = c("#fc4c02", "#5c0a0a")),
   gold    = list(dark = c("#ffb000", "#fffbe8"), light = c("#a86400", "#3a1d00")),
@@ -35,9 +37,18 @@ run_colours <- list(
   magenta = list(dark = c("#ff3d9a", "#ffe3f1"), light = c("#d0106e", "#2b0a3d")),
   lime    = list(dark = c("#b4f02c", "#ffffff"), light = c("#3f7d00", "#1c2b00")),
   white   = list(dark = c("#f4efe4", "#ff5a1f"), light = c("#262626", "#fc4c02")))
-best_colour <- c(night = "gold", charcoal = "magenta", bronze = "ice", light = "ice")      # stands out most on each style
+best_colour <- c(night = "gold", charcoal = "magenta", bronze = "ice", light = "ice", grey = "ember")      # stands out most on each style
 run_colour <- if (is.na(figures_line_colour)) best_colour[[figures_style]] else figures_line_colour
-PAL[c("run", "hot")] <- run_colours[[run_colour]][[if (figures_style == "light") "light" else "dark"]]
+PAL[c("run", "hot")] <- run_colours[[run_colour]][[if (figures_style %in% c("light", "grey")) "light" else "dark"]]
+
+# A dark version of a line colour, drawn under the line as its edge (figures_line_edge)
+edge_of <- function(colour) colorRampPalette(c(colour, "black"))(10)[8]
+
+# The runs on a still map
+run_lines <- function(linewidth, alpha = 0.65) {
+  if (!figures_line_edge) return(geom_path(colour = PAL$run, linewidth = linewidth, alpha = alpha))
+  list(geom_path(colour = edge_of(PAL$run), linewidth = linewidth + 0.2), geom_path(colour = PAL$run, linewidth = linewidth))
+}
 
 # ------------------------------------------------------------------------------
 # ELEVATION
