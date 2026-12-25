@@ -25,7 +25,7 @@ styles <- list(
                   alt = "purple", flat_grade = "gray45", before = "gray35", not_run = "gray72", minor = "gray86", empty = "gray95",
                   shadow = "#6f675a", mid = "#e6e0d4", light = "#ffffff", water = "#c3d6e3", park = "#cfe0bd"))
 # The light style in pale grey, so the lines stand out more
-styles$grey <- modifyList(styles$light, list(outline = "gray50", shadow = "#aaaaaa", mid = "#ededed", light = "#ffffff", water = "#7fa9c9", shore = "#3f6b8c", park = "#e4e8e2"))
+styles$grey <- modifyList(styles$light, list(outline = "gray50", shadow = "#aaaaaa", mid = "#ededed", light = "#ffffff", water = "lightblue3", shore = "#3f6b8c", park = "#e4e8e2"))
 PAL <- styles[[figures_style]]
 
 # Line colours (figures_line_colour): all runs, then the highlighted ones.

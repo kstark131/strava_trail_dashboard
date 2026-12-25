@@ -190,16 +190,20 @@ figures_line_colour <- "ember"               # "ember", "gold", "ice", "magenta"
 figures_line_width  <- 1                     # line thickness in the animations: 0.6 = fine, 1.5 = bold
 figures_line_glow   <- FALSE                 # a soft halo around the lines in the animations; best on the dark styles
 figures_line_edge   <- TRUE                  # solid lines with a dark edge; best on the light and grey styles
-figures_labels      <- "none"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
+figures_labels      <- "all"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
 # Output
 figures_year        <- NA                    # one calendar year, or NA for everything downloaded
-figures_animations  <- FALSE                 # FALSE = still images only
+figures_animations  <- TRUE                 # FALSE = still images only
 figures_anim_format <- "mp4"                 # "gif", or "mp4" for much smaller files
 figures_size_px     <- 800                   # width of the animations
 figures_fps         <- 30                    # frames per second: higher = smoother, not faster
-figures_seconds     <- c(elapsed = 10, proportional = 16, replay = 32, time_of_day = 25,     # how long each animation lasts:
-                         one_month = 2, trails_filling = 16)                                  # higher = slower
+figures_seconds     <- c(elapsed = 10, 
+                         proportional = 10, 
+                         replay = 25, 
+                         time_of_day = 20,     # how long each animation lasts:  higher = slower
+                         one_month = 2, 
+                         trails_filling = 16)                              
 figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
