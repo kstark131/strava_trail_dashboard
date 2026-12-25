@@ -180,7 +180,7 @@ sleeps when nobody is using it, so the first load can take several seconds.
   and closes by itself after you choose a park, pick a trail in the table, or
   turn on "Review and edit on the map".
 - A line at the top of the map shows the park and how much of it you've run.
-- Tap a trail for its name and progress (hover labels don't work on touch screens).
+- Hover over a trail, or tap it on a phone, for its name and progress. With all parks showing, the label also names the park.
 - The ◎ button follows your GPS position: tap it once (allow location access
   when asked) and a blue dot with an accuracy circle tracks you as you move;
   the button turns blue while tracking. The map centres on you once, then

@@ -521,19 +521,21 @@ server <- function(input, output, session) {
     if (edit) mode <- "completion"
     # tap a trail for its name and progress (hover labels don't work on touch
     # screens); off while editing, where a tap toggles the trail instead
-    pop <- if (park_view && !edit) ~label else NULL
+    pop <- if (!edit) ~label else NULL
+    # what a trail is called on hover and tap; with every park on screen, the park too
+    full_name <- function(name, park) if (park_view) name else paste0(name, ", ", park)
 
     if (mode == "plain") {
       # trails only: one colour, service roads dashed, no completion data
       t <- trails_ll %>% filter(trail_id %in% c_df$trail_id) %>%
-        mutate(label = sprintf("%s: %s mi%s", name, fmt1(length_m / M_PER_MI), ifelse(nzchar(surface), paste0(", ", surface), "")))
+        mutate(label = sprintf("%s: %s mi%s", full_name(name, park), fmt1(length_m / M_PER_MI), ifelse(nzchar(surface), paste0(", ", surface), "")))
       tr <- filter(t, !is_service); sv <- filter(t, is_service)
-      opts <- pathOptions(pane = "trails", interactive = park_view)
+      opts <- pathOptions(pane = "trails")
       if (nrow(sv)) m <- addPolylines(m, data = sv, color = COL$service, weight = 2, opacity = 0.85, dashArray = "5 4",
-                                      smoothFactor = 0.5, label = if (park_view) ~label else NULL, popup = pop,
+                                      smoothFactor = 0.5, label = ~label, popup = pop,
                                       group = "Trails", options = opts)
       if (nrow(tr)) m <- addPolylines(m, data = tr, color = COL$trail, weight = if (park_view) 3 else 2, opacity = 0.9,
-                                      smoothFactor = 0.5, label = if (park_view) ~label else NULL, popup = pop,
+                                      smoothFactor = 0.5, label = ~label, popup = pop,
                                       group = "Trails", options = opts)
     } else if (mode == "completion") {
       # where you have run (muted) and, on top, where you have not (highlighted);
@@ -542,57 +544,46 @@ server <- function(input, output, session) {
       pieces <- coverage_pieces(thr) %>% filter(trail_id %in% c_df$trail_id) %>%
         mutate(minor = mn$reason[match(pid, mn$pid)],
                cls = ifelse(covered, "done", ifelse(is.na(minor), "todo", "minor")))
-      if (park_view) {
-        g <- c_df %>% group_by(park, name) %>% summarise(gfrac = if (sum(length_m) > 0) sum(done_m) / sum(length_m) else 1, glen = sum(length_m), .groups = "drop")
-        info <- st_drop_geometry(trails_ll) %>% select(trail_id, name, park) %>% inner_join(g, by = c("name", "park"))
-        pieces <- pieces %>% left_join(info, by = "trail_id") %>%
-          mutate(label = ifelse(cls == "minor", sprintf("%s: minor section (%s)", name, minor),
-                                sprintf("%s: %s of %s mi run", name, pct(ifelse(glen > 0, gfrac, 1)), fmt1(glen / M_PER_MI))))
-        opts <- pathOptions(pane = "trails")
-      } else {
-        # overview: one multi-line per class keeps the browser fast with every park on screen
-        pieces <- pieces %>% group_by(cls) %>% summarise(do_union = FALSE, .groups = "drop")
-        opts <- pathOptions(pane = "trails", interactive = FALSE)
-      }
+      g <- c_df %>% group_by(park, name) %>% summarise(gfrac = if (sum(length_m) > 0) sum(done_m) / sum(length_m) else 1, glen = sum(length_m), .groups = "drop")
+      info <- st_drop_geometry(trails_ll) %>% select(trail_id, name, park) %>% inner_join(g, by = c("name", "park"))
+      pieces <- pieces %>% left_join(info, by = "trail_id") %>%
+        mutate(label = ifelse(cls == "minor", sprintf("%s: minor section (%s)", full_name(name, park), minor),
+                              sprintf("%s: %s of %s mi run", full_name(name, park), pct(ifelse(glen > 0, gfrac, 1)), fmt1(glen / M_PER_MI))))
+      # overview: one line per named trail and class keeps the browser fast with every park on screen
+      if (!park_view) pieces <- pieces %>% group_by(cls, label) %>% summarise(do_union = FALSE, .groups = "drop")
+      opts <- pathOptions(pane = "trails")
       if (edit) pieces <- mutate(pieces, label = paste0(label, ". Tap to change"), lid = paste0("seg_", trail_id, "_", pid))
       done <- filter(pieces, cls == "done"); todo <- filter(pieces, cls == "todo"); mnr <- filter(pieces, cls == "minor")
-      lab <- if (park_view) ~label else NULL
       if (nrow(done)) m <- addPolylines(m, data = done, color = COL$done, weight = if (edit) 6 else if (park_view) 3 else 2,
-                                        opacity = 0.7, label = lab, popup = pop, layerId = if (edit) done$lid else NULL,
+                                        opacity = 0.7, label = ~label, popup = pop, layerId = if (edit) done$lid else NULL,
                                         smoothFactor = 0.5, group = "Trails", options = opts)
       if (nrow(mnr)) m <- addPolylines(m, data = mnr, color = COL$minor, weight = if (edit) 6 else if (park_view) 3 else 2,
-                                       opacity = 0.9, label = lab, popup = pop, layerId = if (edit) mnr$lid else NULL,
+                                       opacity = 0.9, label = ~label, popup = pop, layerId = if (edit) mnr$lid else NULL,
                                        smoothFactor = 0.5, group = "Trails", options = opts)
       if (nrow(todo)) m <- addPolylines(m, data = todo, color = COL$todo, weight = if (edit) 6 else if (park_view) 4 else 2.5,
-                                        opacity = 0.95, label = lab, popup = pop, layerId = if (edit) todo$lid else NULL,
+                                        opacity = 0.95, label = ~label, popup = pop, layerId = if (edit) todo$lid else NULL,
                                         smoothFactor = 0.5, group = "Trails", options = opts)
     } else {
       # by trail: whole segments coloured by their named trail's share run
-      # (completed / partly run / not run). Park view keeps hover labels.
+      # (completed / partly run / not run)
       g <- c_df %>% group_by(park, name) %>% summarise(gfrac = if (sum(length_m) > 0) sum(done_m) / sum(length_m) else 1, glen = sum(length_m), .groups = "drop")
       t <- trails_ll %>% filter(trail_id %in% c_df$trail_id) %>% inner_join(g, by = c("park", "name")) %>%
-        mutate(class = cls(gfrac), label = sprintf("%s: %s of %s mi run", name, pct(gfrac), fmt1(glen / M_PER_MI)))
+        mutate(class = cls(gfrac), label = sprintf("%s: %s of %s mi run", full_name(name, park), pct(gfrac), fmt1(glen / M_PER_MI)))
       colours <- c(done = COL$done, partial = COL$partial, todo = COL$todo)
       for (k in c("todo", "partial", "done")) {
         tk <- filter(t, class == k)
         if (nrow(tk)) m <- addPolylines(m, data = tk, color = colours[[k]], weight = if (park_view) 3.5 else if (k == "done") 2.5 else 2,
-                                        opacity = 0.85, label = if (park_view) ~label else NULL, popup = pop, smoothFactor = 0.5, group = "Trails",
-                                        options = pathOptions(pane = "trails", interactive = park_view))
+                                        opacity = 0.85, label = ~label, popup = pop, smoothFactor = 0.5, group = "Trails",
+                                        options = pathOptions(pane = "trails"))
       }
     }
 
     # excluded segments: grey and dashed, on their own toggle in the layer control
     if (!is.null(ex) && nrow(ex) && mode != "plain") {
-      if (park_view) {
-        ex <- mutate(ex, label = sprintf("%s: excluded (%s)%s", name, reason, if (edit) ". Tap to restore" else ""))
-        m <- addPolylines(m, data = ex, color = COL$excluded, weight = if (edit) 6 else 3, opacity = 0.85, dashArray = "6 5",
-                          label = ~label, popup = pop, layerId = if (edit) paste0("ex_", ex$trail_id) else NULL,
-                          smoothFactor = 0.5, group = "Excluded", options = pathOptions(pane = "trails"))
-      } else {
-        m <- addPolylines(m, data = st_sf(geometry = st_combine(st_geometry(ex))), color = COL$excluded, weight = 2,
-                          opacity = 0.8, dashArray = "4 4", smoothFactor = 0.5, group = "Excluded",
-                          options = pathOptions(pane = "trails", interactive = FALSE))
-      }
+      ex <- mutate(ex, label = sprintf("%s: excluded (%s)%s", full_name(name, park), reason, if (edit) ". Tap to restore" else ""))
+      m <- addPolylines(m, data = ex, color = COL$excluded, weight = if (edit) 6 else if (park_view) 3 else 2, opacity = 0.85,
+                        dashArray = "6 5", label = ~label, popup = pop, layerId = if (edit) paste0("ex_", ex$trail_id) else NULL,
+                        smoothFactor = 0.5, group = "Excluded", options = pathOptions(pane = "trails"))
     }
 
     # park boundaries
