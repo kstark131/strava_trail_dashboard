@@ -9,9 +9,9 @@
 # else derives from it. Route suggestions live in route_suggest.R, exclusions
 # in exclusions.R.
 #
-# Set APP_PASSWORD (and optionally APP_USER) in the environment to put a login
-# screen in front of the app. The hosted copy (deploy_connect_cloud.R) always
-# requires one; on Connect Cloud it is set under the content's Variables.
+# The hosted copy (deploy_connect_cloud.R) always requires a login, set as
+# APP_USER and APP_PASSWORD under the content's Variables on Connect Cloud.
+# Running the app locally never asks for one.
 
 library(shiny)
 library(bslib)
@@ -889,10 +889,9 @@ server <- function(input, output, session) {
   )
 }
 
-# Login screen. APP_PASSWORD (and APP_USER, default "me") come from the
-# environment: Connect Cloud's Variables when hosted, optionally .Renviron
-# locally. The hosted copy fails closed: without a password it shows only
-# setup instructions, never the data.
+# Login screen, hosted copy only. APP_PASSWORD (and APP_USER, default "me") come
+# from Connect Cloud's Variables. It fails closed: without a password it shows
+# only setup instructions, never the data.
 if (HOSTED && !nzchar(Sys.getenv("APP_PASSWORD"))) {
   ui <- fluidPage(
     h3("Login not configured"),
@@ -900,7 +899,7 @@ if (HOSTED && !nzchar(Sys.getenv("APP_PASSWORD"))) {
       "then restart it. The dashboard stays hidden until then.")
   )
   server <- function(input, output, session) {}
-} else if (nzchar(Sys.getenv("APP_PASSWORD"))) {
+} else if (HOSTED) {
   library(shinymanager)
   credentials <- data.frame(user = Sys.getenv("APP_USER", "me"), password = Sys.getenv("APP_PASSWORD"),
                             stringsAsFactors = FALSE)

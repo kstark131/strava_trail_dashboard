@@ -139,6 +139,7 @@ Variables** for the content on Connect Cloud and restart it. The password is
 stored only there. On the free plan every app is public and listed on your
 profile page, so the app's own login screen is what keeps it private; until the
 password is set, the hosted app shows only a "login not configured" page.
+Running the app on your own computer never asks for a login.
 
 The upload holds the app code, your exclusions and a trimmed copy of
 `app_data.rds` (no run names or dates) written to `app/data/` (git-ignored; the
