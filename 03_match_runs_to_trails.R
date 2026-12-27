@@ -75,7 +75,7 @@ node_dist <- nodes %>%
   mutate(dist_m = pmin(nn$nn.dists[, 1], max_node_dist_m))
 
 # ------------------------------------------------------------------------------
-# 4. THE DAY EACH NODE WAS FIRST RUN (for the year in review)
+# 4. THE DAY EACH NODE WAS FIRST RUN (for the figures)
 # ------------------------------------------------------------------------------
 # Goes through the days in order. A node gets the first day a run came within
 # default_match_m of it, and which run that was. Nodes never run get no row.

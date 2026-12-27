@@ -1,5 +1,5 @@
 # ==============================================================================
-# ANIMATIONS (sourced by 04, 05 and 06)
+# ANIMATIONS (sourced by 04 and 05)
 # ==============================================================================
 # Kept fast in three ways: the map is drawn once and reused, each frame only
 # adds the run lines (base graphics, not a new ggplot), and frames are drawn on
@@ -11,11 +11,12 @@
 #   anim_replay()       one run after another, in date order
 #   anim_by_month()     the map filling month by month
 #   anim_time_of_day()  every run at the time of day it happened
+#   make_animations()   the ones chosen in 00_config.R
 #
 # Speeds are in 00_config.R: figures_seconds is how long each one lasts, and
 # figures_fps how smooth it is. More frames per second don't make it faster.
 
-if (!exists("workers")) workers <- parallel::makeCluster(max(1, parallel::detectCores() - 1))      # shared by 04, 05 and 06
+if (!exists("workers")) workers <- parallel::makeCluster(max(1, parallel::detectCores() - 1))      # shared by 04 and 05
 
 # ------------------------------------------------------------------------------
 # ENGINE
@@ -237,4 +238,13 @@ anim_time_of_day <- function(points, box, name, n = frames_for("time_of_day"), t
                 segments(at[i], 0, y1 = max(out_now), col = PAL$hot, lwd = 1.5)
                 text(hours, -0.18 * max(out_now), tolower(as_clock(hours, "%I %p")), cex = 0.55, col = PAL$muted)
               })
+}
+
+# Makes the chosen animations: each `type` is one of the anim_ functions above,
+# and the file is called <prefix>_<type>
+make_animations <- function(types, points, box, prefix) {
+  if (!figures_animations) return(invisible())
+  message("Animations")
+  thin <- thin_track(points, box)
+  for (type in types) get(paste0("anim_", type))(thin, box, paste0(prefix, "_", type))
 }

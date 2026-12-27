@@ -1,12 +1,11 @@
 # ==============================================================================
-# SHARED SET-UP FOR 04, 05 AND 06
+# SHARED SET-UP FOR THE FIGURES (sourced by 04 and 05)
 # ==============================================================================
 # Reads the pipeline's outputs and the FIGURES settings in 00_config.R, and makes:
-#   acts          runs in the period, one row each
+#   acts          every run downloaded, one row each
 #   track_full    every GPS point of those runs, in metres
 #   park_outline  the chosen parks merged into one shape
 #   EXT           the square map frame around those parks
-#   track         the points inside that frame, in a park or not
 #
 # Packages: install.packages(c("sf", "dplyr", "tidyr", "ggplot2", "patchwork",
 #                              "terra", "RANN", "ragg", "png", "gifski", "av"))
@@ -46,12 +45,7 @@ EXT <- square_box(st_bbox(park_outline))
 # ------------------------------------------------------------------------------
 acts <- readRDS(file.path(dir_data, "activities.rds")) %>%
   mutate(date = as.Date(date), elev_ft = total_elevation_gain * FT) %>%
-  filter(is.na(figures_year) | format(date, "%Y") == figures_year) %>%
   arrange(start_date_local)
-
-period <- if (is.na(figures_year)) range(acts$date) else as.Date(paste0(figures_year, c("-01-01", "-12-31")))
-period_end <- max(acts$date)
-period_label <- if (is.na(figures_year)) paste(format(period, "%b %Y"), collapse = " to ") else as.character(figures_year)
 
 # A new piece starts at each run and after each GPS gap, so gaps aren't drawn as lines
 number_pieces <- function(points) {
@@ -86,9 +80,6 @@ in_box <- function(points, box) {
     filter(x > box[["xmin"]] - edge, x < box[["xmax"]] + edge, y > box[["ymin"]] - edge, y < box[["ymax"]] + edge) %>%
     number_pieces()
 }
-track <- in_box(track_full, EXT)
-message(sprintf("%s, %s: %d runs, %d of them on the map",
-                figures_title, period_label, nrow(acts), n_distinct(track$activity_id)))
 
 # ------------------------------------------------------------------------------
 # LOOK AND SAVING

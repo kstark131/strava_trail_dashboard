@@ -8,12 +8,12 @@ An R port of the trail dashboard, split into scripts you can change one at a tim
 02a_fetch_osm.R                   optional: trails and parks from OpenStreetMap instead of your own layers
 02_prepare_trails.R               trail and park layers -> segments, sample nodes, park assignment
 03_match_runs_to_trails.R         nearest-run distance per node, miles run per park, app bundle
-figures_common.R                  shared setup for 04, 05 and 06: parks, period, tracks
+figures_common.R                  shared setup for 04 and 05: parks, runs, tracks
+figures_trails.R                  when each bit of trail was first run, for 04 and 05
 figures_basemap.R                 shaded relief, colour styles and scale bar
 figures_animations.R              the animations, drawn on several cores
-04_static_figures.R               heatmap, grade and altitude maps, top-10 runs, animations (optional)
-05_year_in_review.R               year in review: trails filling in, miles by month, parks, poster (optional)
-06_all_runs.R                     every run in the Bay Area: heatmap, months, replay (optional)
+04_park_completion.R              the focus parks with every run: completion, heatmap, grade, trails filling in (optional)
+05_year_in_review.R               every run in a period you set: heatmap, months, top 10s, poster, animations (optional)
 90_export_json_for_html_dashboard.R  writes strava_Run.json for the Python/HTML version (optional)
 app/app.R                         the Shiny dashboard
 app/route_suggest.R               route suggestions (sourced by app.R)
@@ -296,12 +296,11 @@ Optional. Run them after `03_match_runs_to_trails.R`:
 
 | script | what it draws |
 | --- | --- |
-| `04_static_figures.R` | every run on the map around the focus parks: heatmap, grade, altitude, top 10s, animations, 3D |
-| `05_year_in_review.R` | the year in the chosen parks: trails filling in, miles by month, park maps, calendar, poster |
-| `06_all_runs.R` | every run in the Bay Area: heatmap, month grid, animations |
+| `04_park_completion.R` | the focus parks with every run downloaded: completion per park, heatmap, grade, altitude, trails filling in, 3D. Files start with `parks_` |
+| `05_year_in_review.R` | every run from `review_start` to `review_end`: heatmap, months, new trail by month, calendar, top 10s, poster, animations. Files start with `yir_` |
 
-They share `figures_common.R` (data), `figures_basemap.R` (relief and colours)
-and `figures_animations.R`. The first lines of each script list its files.
+They share `figures_common.R` (data), `figures_trails.R` (completion),
+`figures_basemap.R` (relief and colours) and `figures_animations.R`. The first lines of each script list its files.
 
 ```r
 install.packages(c("sf", "dplyr", "tidyr", "ggplot2", "patchwork", "terra", "RANN", "ragg", "png", "gifski", "av"))
@@ -311,15 +310,16 @@ Settings, under FIGURES in `00_config.R`:
 
 | setting | what it does |
 | --- | --- |
-| `figures_parks`, `figures_title` | the parks 04 and 05 are framed on; `character(0)` = every park |
-| `all_runs_area` | 06: runs that start in this box count: `"bay"`, `"inner"`, `"east_bay"` or your own |
+| `figures_parks`, `figures_title` | the parks 04 is framed on; `character(0)` = every park |
+| `review_start`, `review_end`, `review_title` | 05: the period and its name; `review_end <- ""` = up to the latest run |
+| `review_area` | 05: runs that start in this box are mapped: `"bay"`, `"inner"`, `"east_bay"` or your own |
+| `parks_animations`, `review_animations` | which animations each set makes |
 | `figures_style` | `"night"`, `"charcoal"`, `"bronze"`, `"light"` or `"grey"`. Colours are at the top of `figures_basemap.R` |
 | `figures_line_colour` | `"ember"`, `"gold"`, `"ice"`, `"magenta"`, `"lime"`, `"white"`, or `NA` for the best match: bronze and light = ice, night = gold, charcoal = magenta, grey = ember |
 | `figures_line_width`, `figures_line_glow` | the lines in the animations. 0.8 with a glow suits the dark styles, 1 without suits `"light"` |
 | `relief_exaggeration` | how steep the hills look: 1 = true shape, 3 = default, 5 = extreme |
 | `figures_line_edge` | solid lines with a dark edge, for the light and grey styles |
 | `figures_labels` | names on the maps: `"none"`, `"peaks"` or `"all"` |
-| `figures_year` | one calendar year, or `NA` for everything downloaded |
 | `figures_seconds`, `figures_fps` | how long each animation lasts (higher = slower), and how smooth it is |
 | `figures_animations`, `figures_anim_format`, `figures_size_px` | on or off, `"gif"` or `"mp4"` (much smaller), width in pixels |
 | `figures_3d` | 3D maps in 04; needs rayshader 1.0 or newer, and elevatr |
@@ -328,9 +328,10 @@ Good to know:
 
 - The maps show streets near home. Set `privacy_zones` before you share one.
 - Elevation tiles are downloaded once to `data/terrain/` (Terrain Tiles on AWS, no key).
-- 06 prints the runs it left out and which run sets each edge of the map. If one
-  far run makes the rest tiny, tighten `all_runs_area`.
+- 05 prints the runs its maps leave out and which run sets each edge of the map. If one
+  far run makes the rest tiny, tighten `review_area`.
 - Animations are drawn on all but one of your cores.
+- Completion counts every run downloaded. `filter_start_date` limits the download, so leave it `""`.
 - Completion leaves out your exclusions and minor sections, as the app does.
 
 ## Map colours, November 2026

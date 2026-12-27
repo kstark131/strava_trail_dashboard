@@ -17,8 +17,7 @@ if (outdated(file.path(dir_data, "trails.rds"), c(path_trails, path_parks, "02_p
 source("03_match_runs_to_trails.R")
 
 # Optional figures, set up under FIGURES in 00_config.R
-source("04_static_figures.R")
+source("04_park_completion.R")
 source("05_year_in_review.R")
-source("06_all_runs.R")
 
 shiny::runApp("app")

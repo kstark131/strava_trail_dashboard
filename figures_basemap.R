@@ -16,13 +16,13 @@
 # run, hot, alt        runs, the current run, the "Progress" animation
 # before, not_run, minor, empty   trail status and empty tiles in the 05 charts
 dark_page <- list(ink = "#ece9e2", muted = "#9aa3ad", outline = "#d5dbe1", trail = "#8b96a1", run = "#ff5a1f", hot = "#ffe28a",
-                  alt = "#c79bff", flat_grade = "white", before = "#c3cad1", not_run = "#66717d", minor = "#3b444e", empty = "#222a33")
+                  alt = "#c79bff", flat_grade = "white", not_run = "#66717d", minor = "#3b444e", empty = "#222a33")
 styles <- list(
   night    = c(dark_page, bg = "#0d1117", shadow = "#04070b", mid = "#26313e", light = "#93a7bd", water = "#0a1420", park = "#2f4a3c"),
   charcoal = c(dark_page, bg = "#111111", shadow = "#050505", mid = "#313131", light = "#adadad", water = "#141b22", park = "#36443a"),
   bronze   = c(dark_page, bg = "#14100c", shadow = "#080503", mid = "#3b2e23", light = "#c2a582", water = "#0f1c25", park = "#3f4a2c"),
   light    = list(bg = "white", ink = "black", muted = "gray40", outline = "gray25", trail = "gray55", run = "#fc4c02", hot = "darkred",
-                  alt = "purple", flat_grade = "gray45", before = "gray35", not_run = "gray72", minor = "gray86", empty = "gray95",
+                  alt = "purple", flat_grade = "gray45", not_run = "gray72", minor = "gray86", empty = "gray95",
                   shadow = "#6f675a", mid = "#e6e0d4", light = "#ffffff", water = "#c3d6e3", park = "#cfe0bd"))
 # The light style in pale grey, so the lines stand out more
 styles$grey <- modifyList(styles$light, list(outline = "gray50", shadow = "#aaaaaa", mid = "#ededed", light = "#ffffff", water = "lightblue3", shore = "#3f6b8c", park = "#e4e8e2"))

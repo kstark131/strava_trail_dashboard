@@ -1,122 +1,84 @@
 # ==============================================================================
 # SCRIPT 5 (optional): YEAR IN REVIEW
 # ==============================================================================
-# Trail completion through the period (figures_year) in the chosen parks
-# (figures_parks). Written to figures/:
+# Every run from review_start to review_end, on any road or trail. The maps show
+# the runs that START inside review_area and close in on those; the numbers and
+# charts count them all. Settings are under FIGURES in 00_config.R. Written to figures/:
 #
-#   yir_trails_filling           animation: trail lights up the day you first run it
-#   yir_heatmap_by_month         animation: the map filling month by month
-#   yir_new_vs_repeat.png        miles per month, new trail and the rest
-#   yir_parks.png                one small map per park
-#   yir_calendar.png             miles run every day
-#   yir_poster.png               the year in numbers
-#
-# Completion works as in the app: service roads, exclusions and minor sections
-# are left out of the totals.
+#   yir_poster.png          the year in numbers
+#   yir_heatmap.png         every run on one map
+#   yir_months.png          one small map per month
+#   yir_new_vs_repeat.png   miles per month: trail you had never run before, and the rest
+#   yir_calendar.png        miles run every day
+#   yir_top10_longest.png   the 10 longest runs
+#   yir_top10_climbs.png    The Sufferfest (top 10 climbs)
+#   yir_replay, yir_elapsed, yir_time_of_day, yir_by_month, yir_proportional
+#                           animations, chosen by review_animations
 
 source("figures_common.R")
 source("figures_animations.R")
-source("app/exclusions.R")
-source("app/offline_export.R")
-source("app/minor.R")
+source("figures_trails.R")
 library(patchwork)
 
-start <- period[1]
-percent <- function(x) sprintf(ifelse(x < 0.1, "%.1f%%", "%.0f%%"), 100 * x)
-month_of <- function(date) as.Date(format(date, "%Y-%m-01"))
+# ------------------------------------------------------------------------------
+# 1. WHICH RUNS
+# ------------------------------------------------------------------------------
+first_day <- as.Date(review_start)
+last_day  <- if (nzchar(review_end)) as.Date(review_end) else max(acts$date)
+acts <- filter(acts, between(date, first_day, last_day))
+track_full <- filter(track_full, activity_id %in% acts$id)
+
+area <- if (is.character(review_area)) review_areas[[review_area]] else review_area
+starts <- track_full[!duplicated(track_full$activity_id), ]
+near <- starts$activity_id[between(starts$lon, area[["xmin"]], area[["xmax"]]) &
+                           between(starts$lat, area[["ymin"]], area[["ymax"]])]
+
+run_names <- function(ids) with(acts[match(ids, acts$id), ], sprintf("%s (%s)", name, format(date, "%b %d, %Y")))
+message(sprintf("%s: %d runs, %d too far away to map", review_title, length(near), nrow(starts) - length(near)))
+message("  not on the maps: ", paste(run_names(setdiff(starts$activity_id, near)), collapse = "; "))
+
+points <- filter(track_full, activity_id %in% near)
+BOX <- with(points, square_box(c(min(x), min(y), max(x), max(y))))
+width <- BOX[["xmax"]] - BOX[["xmin"]]
+
+# if one far run makes the rest tiny, tighten review_area
+edges <- with(points, activity_id[c(which.max(y), which.min(y), which.max(x), which.min(x))])
+message(sprintf("  map %.0f miles wide, edges set by: ", width / MI),
+        paste(c("north", "south", "east", "west"), run_names(edges), collapse = "; "))
 
 # ------------------------------------------------------------------------------
-# 1. WHEN WAS EACH BIT OF TRAIL FIRST RUN?
+# 2. MAPS
 # ------------------------------------------------------------------------------
-node_dist  <- readRDS(file.path(dir_data, "node_dist.rds"))
-node_first <- readRDS(file.path(dir_data, "node_first_run.rds"))
+message("Maps")
+save_png(ggplot(points, aes(x, y, group = piece)) +
+           map_base(BOX, 1800) +
+           run_lines(0.35) +
+           map_labels(BOX) + theme_map() +
+           labs(title = review_title, subtitle = sprintf("%d runs, %s miles", length(near), commas(sum(acts$distance_mi[acts$id %in% near])))) +
+           theme(plot.title = element_text(face = "bold", size = 18), plot.subtitle = element_text(face = "bold", size = 14)),
+         "yir_heatmap.png")
 
-# trails that count: in the chosen parks, not service roads, not excluded
-rules    <- mget(c("rule_closed_pattern", "rule_proposed_pattern", "rule_road_types",
-                   "minor_short_m", "minor_spur_m", "minor_name_pattern"))
-manual   <- read_exclusions("app/exclusions.geojson")
-excluded <- apply_exclusions(trails_all, rule_hits(trails_all, rules, "Outside park boundaries"), exclude_rules_default, manual)
-scope    <- filter(trails_all, park %in% fig_parks, !is_service, !trail_id %in% excluded$trail_id)
-
-# minor sections: parking lots, short bits and stubs
-gaps  <- coverage_pieces_at(node_dist, trails_all, default_match_m, ll = FALSE)
-minor <- find_minor(gaps, trails_all, segment_dead_ends(trails_all, route_snap_m), scope$trail_id,
-                    minor_rules_default, rules, manual, route_snap_m)
-
-# one row per node (a point about every 10 m of trail)
-status_of <- function(date) case_when(is.na(date) ~ "not run", date < start ~ "before", TRUE ~ "this year")
-nodes <- node_dist %>%
-  filter(trail_id %in% scope$trail_id) %>%
-  left_join(node_first, by = c("trail_id", "node_i")) %>%
-  mutate(first_date = replace(first_date, first_date > period_end, NA),
-         status = status_of(first_date),
-         minor  = paste(trail_id, node_i) %in% minor_nodes(minor, gaps, node_dist),
-         park   = scope$park[match(trail_id, scope$trail_id)],
-         miles  = scope$length_m[match(trail_id, scope$trail_id)] / n_nodes / MI)
-counted <- filter(nodes, !minor)
-
-total_mi  <- sum(counted$miles)
-before_mi <- sum(counted$miles[counted$status == "before"])
-new_mi    <- sum(counted$miles[counted$status == "this year"])
-message(sprintf("%.1f new trail miles; %s of trail run", new_mi, percent((before_mi + new_mi) / total_mi)))
-
-parks <- counted %>%
-  group_by(park) %>%
-  summarise(total = sum(miles), before = sum(miles[status == "before"]), new = sum(miles[status == "this year"])) %>%
-  mutate(pct_start = before / total, pct_end = (before + new) / total) %>%
-  arrange(desc(new))
-active_parks <- parks$park[parks$new >= 0.25]
-
-# the trail lines, cut wherever the first-run day changes
-trail_pieces <- nodes %>%
-  arrange(trail_id, node_i) %>%
-  mutate(day = coalesce(as.numeric(first_date), 0),
-         cut = cumsum(coalesce(trail_id != lag(trail_id) | minor != lag(minor) | day != lag(day), TRUE))) %>%
-  group_by(cut, trail_id, park, first_date, status, minor) %>%
-  summarise(from = (min(node_i) - 1) / n_nodes[1], to = max(node_i) / n_nodes[1], .groups = "drop")
-lines <- st_geometry(trails_all)[match(trail_pieces$trail_id, trails_all$trail_id)]
-trail_pieces <- st_sf(trail_pieces, geometry = st_sfc(Map(line_substring, lines, trail_pieces$from, trail_pieces$to),
-                                                      crs = crs_projected))
-
-# ------------------------------------------------------------------------------
-# 2. MAP ANIMATIONS
-# ------------------------------------------------------------------------------
-anim_trails_filling <- function(runs) {
-  force(runs)                                    # so it is sent to the workers as data
-  # trail lines as points, so draw_runs() can draw them
-  xy <- st_coordinates(trail_pieces)
-  trail <- data.frame(x = xy[, "X"], y = xy[, "Y"], piece = xy[, "L1"],
-                      st_drop_geometry(trail_pieces)[xy[, "L1"], c("first_date", "status")])
-  not_run    <- filter(trail, status == "not run")
-  run_before <- filter(trail, status == "before")
-  run_now    <- filter(trail, status == "this year")
-
-  days <- seq(start, period_end, length.out = frames_for("trails_filling"))
-  new_by <- vapply(days, function(d) sum(counted$miles[counted$status == "this year" & counted$first_date <= d]), 0)
-  animate_map("yir_trails_filling", EXT,
-              title = format(days, "%B %d, %Y"),
-              subtitle = paste(percent((before_mi + new_by) / total_mi), "of trails"),
-              draw = function(i) {
-                done <- run_now$first_date <= days[i]
-                draw_runs(runs[runs$date <= days[i], ], PAL$run, 0.3, 0.7, edge = FALSE)            # every run, on trail or not
-                draw_runs(not_run, PAL$muted, 0.9, 0.8, edge = FALSE)
-                draw_runs(run_now[!done, ], PAL$muted, 0.9, 0.8, edge = FALSE)
-                draw_runs(run_before, PAL$before, 1, 1.2)
-                draw_runs(run_now[done, ], PAL$run, 1, 1.6)
-                draw_runs(run_now[done & run_now$first_date > days[i] - 14, ], PAL$hot, 1, 2.4)      # the last two weeks
-              })
-}
-
-if (figures_animations) {
-  message("Animations")
-  anim_by_month(thin_track(track, EXT), EXT, "yir_heatmap_by_month")
-  anim_trails_filling(thin_track(track, EXT))
-}
+months <- acts %>% filter(id %in% near) %>%
+  group_by(month = format(date, "%Y-%m")) %>%
+  summarise(label = format(date[1], "%b %Y"))
+columns <- min(5, ceiling(sqrt(nrow(months))))
+rows <- ceiling(nrow(months) / columns)
+save_png(thin_track(points, BOX) %>%
+           mutate(panel = factor(format(date, "%Y-%m"), months$month, months$label)) %>%
+           ggplot(aes(x, y, group = piece)) +
+           map_base(BOX, 500, linewidth = 0.2) +
+           run_lines(0.4, 0.85) +
+           facet_wrap(~ panel, ncol = columns) +
+           theme_map(9) + theme(strip.text = element_text(colour = PAL$ink, face = "bold", size = 14, margin = margin(4, 0, 4, 0)),
+                                panel.spacing = unit(6, "pt")),
+         "yir_months.png", width = 2.6 * columns, height = 2.85 * rows + 0.4)
 
 # ------------------------------------------------------------------------------
 # 3. MILES BY MONTH, NEW TRAIL AND REPEAT
 # ------------------------------------------------------------------------------
+# New trail is trail in the chosen parks that no earlier run had covered, in any year
 message("Charts")
+month_of <- function(date) as.Date(format(date, "%Y-%m-01"))
 theme_chart <- theme_minimal(base_size = 11) + theme_page +
   theme(panel.grid.minor = element_blank(), panel.grid.major.x = element_blank(),
         panel.grid.major.y = element_line(colour = PAL$empty),
@@ -124,7 +86,7 @@ theme_chart <- theme_minimal(base_size = 11) + theme_page +
         plot.margin = margin(14, 14, 10, 14))
 
 by_month <- full_join(acts %>% group_by(month = month_of(date)) %>% summarise(run = sum(distance_mi)),
-                      counted %>% filter(status == "this year") %>% group_by(month = month_of(first_date)) %>% summarise(new = sum(miles)),
+                      counted %>% filter(between(first_date, first_day, last_day)) %>% group_by(month = month_of(first_date)) %>% summarise(new = sum(miles)),
                       by = "month") %>%
   mutate(new = coalesce(new, 0), other = pmax(run - new, 0))
 
@@ -138,43 +100,18 @@ save_png(by_month %>%
            scale_fill_manual(values = c(PAL$not_run, PAL$run), name = NULL) +
            scale_x_date(date_labels = "%b", breaks = unique(by_month$month)) +
            scale_y_continuous(expand = expansion(c(0, 0.12))) +
-           labs(title = "2026 miles by month", x = NULL, y = NULL) +
+           labs(title = paste(review_title, "miles by month"), x = NULL, y = NULL) +
            theme_chart + theme(legend.position = "top", legend.justification = "left"),
          "yir_new_vs_repeat.png", width = 9, height = 6)
 
 # ------------------------------------------------------------------------------
-# 4. ONE MAP PER PARK
+# 4. CALENDAR (at most a year, ending with the latest run)
 # ------------------------------------------------------------------------------
-line_colours <- c(minor = PAL$minor, "not run" = PAL$not_run, before = PAL$before, "this year" = PAL$run)
-line_widths  <- c(minor = 0.45, "not run" = 0.45, before = 0.45, "this year" = 0.6)
-
-park_map <- function(name) {
-  lines <- trail_pieces %>% filter(park == name) %>%
-    mutate(status = factor(ifelse(minor, "minor", status), names(line_colours))) %>% arrange(status)
-  p <- filter(parks, park == name)
-  ggplot(lines) +
-    geom_sf(data = filter(parks_all, park == name), fill = PAL$empty, colour = PAL$not_run, linewidth = 0.4) +
-    geom_sf(aes(colour = status, linewidth = status)) +
-    scale_colour_manual(values = line_colours, guide = "none") +
-    scale_linewidth_manual(values = line_widths, guide = "none") +
-    map_frame(square_box(st_bbox(lines))) +
-    labs(title = name, subtitle = percent(p$pct_end)) +
-    theme_map(9) + theme(plot.title = element_text(face = "bold"))
-}
-shown <- head(active_parks, 12)
-columns <- min(4, length(shown))
-save_png(wrap_plots(lapply(shown, park_map), ncol = columns) +
-           plot_annotation(title = "2026 East Bay Parks", theme = theme_map(13)),
-         "yir_parks.png", width = 2.7 * columns, height = 2.8 * ceiling(length(shown) / columns) + 0.7)
-
-# ------------------------------------------------------------------------------
-# 5. CALENDAR (the year, or the last 365 days)
-# ------------------------------------------------------------------------------
-first_day <- if (is.na(figures_year)) period_end - 364 else start
-calendar <- tibble(date = first_day + 0:364) %>%
+calendar_start <- max(first_day, max(acts$date) - 364)
+calendar <- tibble(date = calendar_start + 0:364) %>%
   left_join(acts %>% group_by(date) %>% summarise(miles = sum(distance_mi)), by = "date") %>%
   mutate(weekday = factor(format(date, "%a"), c("Sun", "Sat", "Fri", "Thu", "Wed", "Tue", "Mon")),
-         week = (as.numeric(date - first_day) + as.numeric(format(first_day, "%u")) - 1) %/% 7)
+         week = (as.numeric(date - calendar_start) + as.numeric(format(calendar_start, "%u")) - 1) %/% 7)
 month_starts <- filter(calendar, format(date, "%d") == "01")
 
 save_png(ggplot(calendar, aes(week, weekday)) +
@@ -187,18 +124,37 @@ save_png(ggplot(calendar, aes(week, weekday)) +
          "yir_calendar.png", width = 10.8, height = 2.8)
 
 # ------------------------------------------------------------------------------
+# 5. TOP 10s
+# ------------------------------------------------------------------------------
+# Whole runs, each filling its own panel. `runs` is sorted, `label` names the panels.
+top10_plot <- function(runs, label, colour, title = NULL) {
+  track_full %>%
+    filter(activity_id %in% runs$id) %>%
+    mutate(rank = match(activity_id, runs$id)) %>%
+    ggplot(aes(lon, lat, group = piece)) +
+    geom_path(colour = colour, linewidth = 0.8, lineend = "round") +
+    facet_wrap(~ rank, scales = "free", ncol = 5, labeller = as_labeller(\(rank) label[as.numeric(rank)])) +
+    theme_map() + theme(strip.text = element_text(face = "bold", size = 9, colour = PAL$ink)) +
+    labs(title = title)
+}
+longest <- slice_max(acts, distance_mi, n = 10, with_ties = FALSE)
+save_png(top10_plot(longest, sprintf("%.1f mi", longest$distance_mi), PAL$run, "Longest runs"),
+         "yir_top10_longest.png", width = 12, height = 6)
+
+climbs <- slice_max(acts, elev_ft, n = 10, with_ties = FALSE)
+save_png(top10_plot(climbs, paste(commas(climbs$elev_ft), "ft"), PAL$hot, "The Sufferfest"),
+         "yir_top10_climbs.png", width = 12, height = 6)
+
+# ------------------------------------------------------------------------------
 # 6. POSTER
 # ------------------------------------------------------------------------------
-longest <- slice_max(acts, distance_mi, n = 1, with_ties = FALSE)
-climb   <- slice_max(acts, elev_ft, n = 1, with_ties = FALSE)
-
 numbers <- tibble(
   value = c(commas(sum(acts$distance_mi)), nrow(acts), commas(sum(acts$elev_ft))),
   label = c("miles", "runs", "feet climbed"),
   x = c(0.2, 0.5, 0.8))
 notes <- paste(sep = "\n",
-  sprintf("Longest: %.1f mi, %s", longest$distance_mi, format(longest$date, "%b %d")),
-  sprintf("Biggest climb: %s ft, %s", commas(climb$elev_ft), format(climb$date, "%b %d")))
+  sprintf("Longest: %.1f mi, %s", longest$distance_mi[1], format(longest$date[1], "%b %d")),
+  sprintf("Biggest climb: %s ft, %s", commas(climbs$elev_ft[1]), format(climbs$date[1], "%b %d")))
 
 numbers_panel <- ggplot(numbers, aes(x)) +
   geom_text(aes(y = 0.65, label = value), size = 10, fontface = "bold", colour = PAL$run) +
@@ -206,13 +162,18 @@ numbers_panel <- ggplot(numbers, aes(x)) +
   xlim(0, 1) + ylim(0, 1) + theme_void()
 notes_panel <- ggplot() +
   annotate("text", 0.5, 0, label = notes, size = 3.4, colour = PAL$ink, lineheight = 1.25) + xlim(0, 1) + theme_void()
-map_panel <- ggplot(track, aes(x, y, group = piece)) +
-  map_base(n = 900) + run_lines(0.25) + theme_void()
+map_panel <- ggplot(points, aes(x, y, group = piece)) +
+  map_base(BOX, 900) + run_lines(0.25) + theme_void()
 
 save_png(numbers_panel / notes_panel / map_panel + plot_layout(heights = c(0.35, 0.25, 1.6)) +
-           plot_annotation(title = "2026",
+           plot_annotation(title = review_title,
                            theme = theme_map() + theme(plot.title = element_text(size = 26, face = "bold", hjust = 0.5))),
          "yir_poster.png", width = 5.4, height = 7)
+
+# ------------------------------------------------------------------------------
+# 7. ANIMATIONS
+# ------------------------------------------------------------------------------
+make_animations(review_animations, points, BOX, "yir")
 
 upload_figures()
 message("Done: ", length(out), " files in ", dir_figures)

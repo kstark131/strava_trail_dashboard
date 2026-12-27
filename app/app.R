@@ -635,11 +635,7 @@ server <- function(input, output, session) {
       htmlwidgets::onRender(LOCATE_JS) %>%
       addControl(stats_html(isolate(input$park), isolate(cov())), position = "topleft",
                  layerId = "stats", className = "map-stats") %>%
-      addPolylines(data = runs_ll, color = COL$run, weight = 2, opacity = 0.6, group = "runs",
-                   smoothFactor = 0.5, options = pathOptions(pane = "runs", interactive = FALSE)) %>%
       fitBounds(bb[["xmin"]], bb[["ymin"]], bb[["xmax"]], bb[["ymax"]])
-
-    if (!isolate(input$showruns)) m <- hideGroup(m, "runs")
 
     draw_trails(m, isolate(cov()), isolate(input$park), isolate(input$thr), isolate(input$view),
                 isolate(excluded_view()), isolate(isTRUE(input$edit)), isolate(minor()))
@@ -668,9 +664,13 @@ server <- function(input, output, session) {
       addControl(stats_html(input$park, cov()), position = "topleft", layerId = "stats", className = "map-stats")
   }, ignoreInit = TRUE)
 
+  # run tracks are sent to the browser only while ticked: with every year downloaded they are most of the map's size
   observeEvent(input$showruns, {
     proxy <- leafletProxy("map")
-    if (input$showruns) showGroup(proxy, "runs") else hideGroup(proxy, "runs")
+    if (input$showruns) {
+      addPolylines(proxy, data = runs_ll, color = COL$run, weight = 2, opacity = 0.6, group = "runs",
+                   smoothFactor = 0.5, options = pathOptions(pane = "runs", interactive = FALSE))
+    } else clearGroup(proxy, "runs")
   }, ignoreInit = TRUE)
 
   # ---- route suggestion (off by default; park view only)

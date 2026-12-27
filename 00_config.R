@@ -3,8 +3,8 @@
 # ==============================================================================
 # Everything the other scripts read comes from here. Edit this file, not them.
 # Run order: 01_download.R -> 02_prepare_trails.R -> 03_match_runs_to_trails.R
-#            -> app/app.R (Shiny). 04_static_figures.R, 05_year_in_review.R
-#            and 06_all_runs.R are optional.
+#            -> app/app.R (Shiny). The figures, 04_park_completion.R and
+#            05_year_in_review.R, are optional.
 
 # --- DIRECTORIES ---------------------------------------------------------------
 # With an RStudio project open, getwd() is the project folder and relative paths
@@ -53,9 +53,11 @@ crs_projected <- 26910  # NAD83 / UTM zone 10N, metres. All distance work happen
 
 # --- ACTIVITY FILTERS ----------------------------------------------------------
 target_activities <- c("Run")            # e.g. c("Run", "Hike", "Walk")
+# These dates limit what is downloaded, so what counts towards trail completion.
+# Leave them open to use every run; the year in review has its own dates below.
 # Dates must be quoted strings. Unquoted, 2025-11-15 is arithmetic (= 1999) and
 # R reads it as a date in 1975, so the filter silently did nothing.
-filter_start_date <- "2026-01-01"        # "" = no limit
+filter_start_date <- ""                  # "" = no limit
 filter_end_date   <- ""                  # "" = today
 min_distance_km   <- 0.5                 # drops accidental recordings
 ignore_keywords   <- c("treadmill", "indoor")
@@ -167,21 +169,31 @@ focus_parks <- c("Huckleberry",
                  "Wildcat Canyon")
 focus_title <- "Focus parks"                 # how the set is named in file names and titles
 
-# --- FIGURES (04_static_figures.R, 05_year_in_review.R, 06_all_runs.R) ------------------
-# 04 and 05: the maps are framed on these parks and show every run in the frame.
-# character(0) = every park. A wider set to try:
+# --- FIGURES ----------------------------------------------------------------------
+# Two sets:
+#   04_park_completion.R   the parks below, with every run ever downloaded
+#   05_year_in_review.R    every run between review_start and review_end
+
+# 04: the maps are framed on these parks. character(0) = every park. A wider set to try:
 # c("Anthony Chabot", "Claremont Canyon", "Huckleberry", "Lake Chabot", "Reinhardt Redwood", "Roberts",
 #   "Sibley", "Tilden", "Tilden (Botanic Garden)", "Tilden (Nature Area)", "Wildcat Canyon")
 figures_parks <- focus_parks
 figures_title <- " "                         # the name used in titles
 
-# 06: runs that START inside this box (degrees) count, so far-away trips are left out.
-all_runs_area  <- "inner"                    # one of the names below, or your own c(xmin =, ymin =, xmax =, ymax =)
-all_runs_title <- "Bay Area"
-all_runs_areas <- list(
+# 05: the period, and the area its maps cover
+review_start <- "2026-01-01"
+review_end   <- ""                           # "" = up to the latest run
+review_title <- "2026"                       # the name used in titles
+review_area  <- "inner"                      # runs that START here are mapped: a name below, or your own c(xmin =, ymin =, xmax =, ymax =)
+review_areas <- list(
   bay      = c(xmin = -123.10, ymin = 36.95, xmax = -121.45, ymax = 38.60),   # about the nine counties
   inner    = c(xmin = -122.65, ymin = 37.40, xmax = -121.85, ymax = 38.10),   # SF, south Marin, Mt Diablo, Redwood City
   east_bay = c(xmin = -122.42, ymin = 37.65, xmax = -121.88, ymax = 38.03))   # Richmond to Hayward, out to Mt Diablo
+
+# Which animations each set makes. Any of: "replay", "elapsed", "proportional",
+# "time_of_day", "by_month", and for the parks also "trails_filling"
+parks_animations  <- c("trails_filling")
+review_animations <- c("replay", "elapsed", "time_of_day", "by_month", "proportional")
 
 # Look
 figures_style       <- "grey"                # "night", "charcoal", "bronze", "light" or "grey" (colours are in figures_basemap.R)
@@ -193,8 +205,7 @@ figures_line_edge   <- TRUE                  # solid lines with a dark edge; bes
 figures_labels      <- "all"                # names on the maps: "none", "peaks" or "all" (peaks and towns)
 
 # Output
-figures_year        <- NA                    # one calendar year, or NA for everything downloaded
-figures_animations  <- TRUE                 # FALSE = still images only
+figures_animations  <- TRUE                 # FALSE = still images only, in both sets
 figures_anim_format <- "mp4"                 # "gif", or "mp4" for much smaller files
 figures_size_px     <- 800                   # width of the animations
 figures_fps         <- 30                    # frames per second: higher = smoother, not faster
@@ -207,7 +218,7 @@ figures_seconds     <- c(elapsed = 10,
 figures_3d          <- FALSE                 # 3D maps in 04; needs rayshader (1.0+) and elevatr
 
 # --- OPTIONAL OUTPUTS ----------------------------------------------------------
-upload_to_gdrive <- FALSE      # 04_static_figures.R, 05_year_in_review.R and 06_all_runs.R
+upload_to_gdrive <- FALSE      # copy the figures to Google Drive
 
 # --- DERIVED SETTINGS ---------------------------------------------------------
 if (trail_source == "osm") {
