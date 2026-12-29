@@ -1,11 +1,12 @@
 # ==============================================================================
 # SCRIPT 4 (optional): PARK COMPLETION
 # ==============================================================================
-# The chosen parks (figures_parks), with every run downloaded, whatever the year.
+# Every run downloaded, whatever the year, but only the parts inside the parks.
+# Parks (figures_parks) with under parks_min_mi of trail done are left out.
 # Settings are under FIGURES in 00_config.R. Written to figures/:
 #
 #   parks_completion.png      one small map per park: trail run and not run
-#   parks_heatmap.png         every run around the parks
+#   parks_heatmap.png         every run in the parks
 #   parks_grade.jpg           The Pain Map (grade)
 #   parks_altitude.png        elevation
 #   parks_trails_filling      animation: trail lights up the day you first run it
@@ -18,7 +19,6 @@ source("figures_animations.R")
 source("figures_trails.R")
 library(patchwork)
 
-track <- in_box(track_full, EXT)       # every run in the frame, in a park or not
 percent <- function(x) sprintf(ifelse(x < 0.1, "%.1f%%", "%.0f%%"), 100 * x)
 
 # ------------------------------------------------------------------------------
@@ -28,7 +28,24 @@ parks <- counted %>%
   group_by(park) %>%
   summarise(total = sum(miles), run = sum(miles[!is.na(first_date)])) %>%
   mutate(done = run / total) %>%
+  filter(run >= parks_min_mi) %>%
   arrange(desc(run))
+nodes   <- filter(nodes, park %in% parks$park)
+counted <- filter(counted, park %in% parks$park)
+park_outline <- st_union(st_geometry(filter(parks_all, park %in% parks$park)))
+EXT <- square_box(st_bbox(park_outline))
+
+# the runs, cut at the park boundaries (plus 15 m, for trails along the edge)
+in_parks <- function(points) {
+  spots <- st_as_sf(points, coords = c("x", "y"), crs = crs_projected)
+  inside <- lengths(st_intersects(spots, st_buffer(park_outline, 15))) > 0
+  points %>%
+    mutate(piece = paste(piece, cumsum(!inside))) %>%                # leaving a park ends the line
+    filter(inside) %>%
+    mutate(piece = match(piece, unique(piece)))
+}
+track <- in_parks(in_box(track_full, EXT))
+
 total_mi <- sum(parks$total)
 message(sprintf("%d runs since %s: %.1f of %.1f trail miles run (%s)", n_distinct(track$activity_id),
                 format(min(acts$date), "%B %Y"), sum(parks$run), total_mi, percent(sum(parks$run) / total_mi)))
@@ -52,16 +69,18 @@ park_map <- function(name) {
     mutate(status = case_when(minor ~ "minor", is.na(first_date) ~ "not run", TRUE ~ "run"),
            status = factor(status, names(line_colours))) %>%
     arrange(status)
+  outline <- filter(parks_all, park == name)
+  near <- lengths(st_intersects(lines, st_buffer(st_geometry(outline), 200))) > 0      # EBRPD files a few bits under the wrong park
   ggplot(lines) +
-    geom_sf(data = filter(parks_all, park == name), fill = PAL$empty, colour = PAL$not_run, linewidth = 0.4) +
+    geom_sf(data = outline, fill = PAL$empty, colour = PAL$not_run, linewidth = 0.4) +
     geom_sf(aes(colour = status, linewidth = status)) +
     scale_colour_manual(values = line_colours, guide = "none") +
     scale_linewidth_manual(values = line_widths, guide = "none") +
-    map_frame(square_box(st_bbox(lines))) +
+    map_frame(square_box(st_bbox(lines[near, ]))) +
     labs(title = name, subtitle = percent(parks$done[parks$park == name])) +
     theme_map(9) + theme(plot.title = element_text(face = "bold"))
 }
-shown <- head(parks$park[parks$run >= 0.25], 12)
+shown <- parks$park
 columns <- min(4, length(shown))
 save_png(wrap_plots(lapply(shown, park_map), ncol = columns) +
            plot_annotation(title = "East Bay Parks", theme = theme_map(13)),
@@ -122,7 +141,7 @@ anim_trails_filling <- function(runs, box, name, n = frames_for("trails_filling"
               subtitle = paste(percent(done_by / total_mi), "of trails"),
               draw = function(i) {
                 done <- run$first_date <= days[i]
-                draw_runs(runs[runs$date <= days[i], ], PAL$run, 0.3, 0.7, edge = FALSE)       # every run, on trail or not
+                draw_runs(runs[runs$date <= days[i], ], PAL$run, 0.3, 0.7, edge = FALSE)       # every run in the parks
                 draw_runs(not_run, PAL$muted, 0.9, 0.8, edge = FALSE)
                 draw_runs(run[!done, ], PAL$muted, 0.9, 0.8, edge = FALSE)
                 draw_runs(run[done, ], PAL$run, 1, 1.6)

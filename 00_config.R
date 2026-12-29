@@ -174,10 +174,9 @@ focus_title <- "Focus parks"                 # how the set is named in file name
 #   04_park_completion.R   the parks below, with every run ever downloaded
 #   05_year_in_review.R    every run between review_start and review_end
 
-# 04: the maps are framed on these parks. character(0) = every park. A wider set to try:
-# c("Anthony Chabot", "Claremont Canyon", "Huckleberry", "Lake Chabot", "Reinhardt Redwood", "Roberts",
-#   "Sibley", "Tilden", "Tilden (Botanic Garden)", "Tilden (Nature Area)", "Wildcat Canyon")
-figures_parks <- focus_parks
+# 04: which parks. character(0) = every park, focus_parks = the ones above, or your own list
+figures_parks <- character(0)
+parks_min_mi  <- 2                           # leave out parks with fewer miles of trail done than this
 figures_title <- " "                         # the name used in titles
 
 # 05: the period, and the area its maps cover

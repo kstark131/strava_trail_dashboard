@@ -107,14 +107,15 @@ message(sprintf("At %d m: %.1f of %.1f trail miles run (%.1f%%), service roads e
 # ------------------------------------------------------------------------------
 # 5. MILES RUN INSIDE EACH PARK
 # ------------------------------------------------------------------------------
-# Counted from the densified points (one every run_densify_m), which is accurate
-# to a few metres per run and far faster than st_intersection on 600+ lines.
-min_points <- ceiling(100 / run_densify_m)                      # a run counts with at least 100 m in the park
+# Adds up the distance from each point to the one before it, for the points in
+# the park. Far faster than st_intersection on 600+ lines.
+step_m <- c(0, sqrt(rowSums(diff(run_xy[, 1:2])^2)))
+step_m[!duplicated(st_drop_geometry(run_pts)[c("activity_id", "piece")])] <- 0      # a new line starts here
 hits <- st_intersects(parks, run_pts)
 park_runs <- tibble(
   park   = parks$park,
-  run_mi = lengths(hits) * run_densify_m / 1609.344,
-  run_ids = map(hits, ~ names(which(table(run_pts$activity_id[.x]) >= min_points)))
+  run_mi = map_dbl(hits, ~ sum(step_m[.x])) / 1609.344,
+  run_ids = map(hits, ~ names(which(tapply(step_m[.x], run_pts$activity_id[.x], sum) >= 100)))      # at least 100 m in the park
 ) %>%
   mutate(n_runs = lengths(run_ids), .before = run_ids)
 

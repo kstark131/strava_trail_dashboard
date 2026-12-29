@@ -12,7 +12,7 @@ figures_common.R                  shared setup for 04 and 05: parks, runs, track
 figures_trails.R                  when each bit of trail was first run, for 04 and 05
 figures_basemap.R                 shaded relief, colour styles and scale bar
 figures_animations.R              the animations, drawn on several cores
-04_park_completion.R              the focus parks with every run: completion, heatmap, grade, trails filling in (optional)
+04_park_completion.R              the parks with every run: completion, heatmap, grade, trails filling in (optional)
 05_year_in_review.R               every run in a period you set: heatmap, months, top 10s, poster, animations (optional)
 90_export_json_for_html_dashboard.R  writes strava_Run.json for the Python/HTML version (optional)
 app/app.R                         the Shiny dashboard
@@ -296,7 +296,7 @@ Optional. Run them after `03_match_runs_to_trails.R`:
 
 | script | what it draws |
 | --- | --- |
-| `04_park_completion.R` | the focus parks with every run downloaded: completion per park, heatmap, grade, altitude, trails filling in, 3D. Files start with `parks_` |
+| `04_park_completion.R` | the parks you have run in, with every run downloaded, cut at the park boundaries: completion per park, heatmap, grade, altitude, trails filling in, 3D. Files start with `parks_` |
 | `05_year_in_review.R` | every run from `review_start` to `review_end`: heatmap, months, new trail by month, calendar, top 10s, poster, animations. Files start with `yir_` |
 
 They share `figures_common.R` (data), `figures_trails.R` (completion),
@@ -310,7 +310,7 @@ Settings, under FIGURES in `00_config.R`:
 
 | setting | what it does |
 | --- | --- |
-| `figures_parks`, `figures_title` | the parks 04 is framed on; `character(0)` = every park |
+| `figures_parks`, `parks_min_mi` | 04: which parks (`character(0)` = every park), leaving out those with fewer miles of trail done than this |
 | `review_start`, `review_end`, `review_title` | 05: the period and its name; `review_end <- ""` = up to the latest run |
 | `review_area` | 05: runs that start in this box are mapped: `"bay"`, `"inner"`, `"east_bay"` or your own |
 | `parks_animations`, `review_animations` | which animations each set makes |
