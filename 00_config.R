@@ -160,13 +160,9 @@ deploy_run_simplify_m <- 3                   # lighter run tracks online; matchi
 # app's offline-map download starts with these ticked, export_offline.R writes
 # files for these, and the figures default to them. Names as in the app's park
 # list. character(0) = every park.
-focus_parks <- c("Huckleberry",
-                 "Reinhardt Redwood",
-                 "Roberts",
-                 "Sibley",
-                 "Tilden",
-                 "Tilden (Nature Area)",
-                 "Wildcat Canyon")
+focus_parks <- c("Huckleberry", "Reinhardt Redwood", "Roberts", "Sibley",
+                 "Tilden", "Tilden (Nature Area)", "Wildcat Canyon",
+                 "Claremont Canyon","Outside park boundaries" )
 focus_title <- "Focus parks"                 # how the set is named in file names and titles
 
 # --- FIGURES ----------------------------------------------------------------------
